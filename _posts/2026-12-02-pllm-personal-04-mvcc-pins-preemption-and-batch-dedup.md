@@ -2,7 +2,7 @@
 layout: post
 title: "连续批处理下的状态生命周期排障：准入快照时机、抢占重算边界与导出维度对齐"
 title_en: "Debugging State Lifecycles Under Continuous Batching: Admission Pins, Preemption Boundaries, and Export Dimensions"
-date: 2026-11-23 15:46:00 +0800
+date: 2026-12-02 14:46:00 +0800
 description: "先画出有状态连续批处理引擎一步的四阶段流水线全景，再逐一还原单步测试全绿、并发调度下才暴露的四个边界故障：进场快照早于随批导入锁住旧版本、在线换层后发生 KV 抢占重算篡改历史上下文、融合 AdamW 扁平页继承首字段 int64 把 0.5 截断为零、以及预填充多词展开与按请求去重混用引发形状崩溃（工程与排障笔记 · 支持 EN / 中文 一键切换）"
 description_en: "Maps one step inside a stateful continuous-batching engine across four stages, then walks through four cross-step bugs: early admission snapshots, KV preemption recomputing old tokens with new weights, int64-led AdamW pages truncating floats to 0, and ragged prefill export crashes. (Engineering & Debugging Notes · Bilingual EN / 中文)"
 tags: pllm pytorch triton debugging
