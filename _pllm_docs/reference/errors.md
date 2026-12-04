@@ -339,7 +339,7 @@ pLLM 在构建负载时（`pllm.explain`、`pllm.make_llm`、`pllm.testing.check
 | `PositionState is read and written by layers.load/save inside a @pllm.custom_forward method` | 位置状态只在 custom forward 里有意义 | 加一个 custom forward，或去掉它 |
 | `layer ... already has a custom residual (...); one method owns a sublayer's residual update` | 一个子层的残差更新只由一个方法决定 | 合并成一个方法 |
 | `@pllm.custom_residual rewrites every row of its sites: remove rows= and @pllm.differentiate` | 残差改写作用于这一层的每一行 | 在方法里用掩码 |
-| `@pllm.custom_residual(state=...) needs one attention or MLP site of one layer, chunk=, and a pllm.RequestState with one field, its carry, and no optimizer` | 带状态的子层每个请求一份携带量、按块更新 | 按报错补齐声明 |
+| `stateful custom residual needs one attention or MLP site of one layer and a nonempty RequestState without optimizer` | 带状态的子层在单个注意力或 MLP 位置按请求保存状态 | 使用单个目标位置以及非空、无优化器的 `pllm.RequestState` |
 | `... advances its memory once per token, but a @pllm.custom_forward may run its layer several times or not at all per token; drop state= or the custom forward` | 带状态的子层每个 token 必须恰好经过一次 | 分成两个负载，或在 custom forward 里用 `pllm.PositionState` 保存记忆 |
 | `...: take the site tensors ... first, without defaults, then markers` | 位置张量由 pLLM 按顺序传入 | 先写 `x, y`（或 `v`），再写带默认值的输入 |
 | `...: take q and kv first, without defaults, then markers` | query 和分页 KV 由 pLLM 按顺序传入 | 先写 `q, kv` |
@@ -384,7 +384,7 @@ pLLM 在构建负载时（`pllm.explain`、`pllm.make_llm`、`pllm.testing.check
 | `... needs separate KV projections (...); hidden taps, sampler stages, activation patches and sublayer residuals still run on this model` | DeepSeek V2/V3（MLA + MoE）和 gpt-oss 没有可按常规方式切片的独立 KV 或稠密 MLP 投影 | 在这些模型上使用读取、采样引导、激活补丁、子层 `@pllm.custom_residual` 或 MLA `@pllm.custom_attention`（DeepSeek V2/V3），或换稠密 / KV-MoE 模型 |
 | `... recomputes layer state from KV pages, but ... keeps Gated DeltaNet recurrent state outside them; choose a decoder with KV attention in every layer` | Qwen3.5 的线性注意力状态不在分页 KV 里，无法仅靠 KV 页重放层状态 | 换用每层均为 KV 注意力的稠密或 KV-MoE 模型 |
 | `projection shapes for this architecture are decided at make_llm; use a dense or KV MoE config for CPU checks` | 仅凭 `config.json` 的投影形状推导覆盖稠密、KV-MoE 与 Qwen3.5 混合配置 | CPU 检查用同尺寸的稠密或 KV-MoE 配置，目标模型在 `make_llm` 时检查 |
-| `disable prefix caching (enable_prefix_caching=False): ...` | 前缀缓存只在模型钩子无状态或仅读不可变 `InstanceState`（且 `last_tokens == 0`）时安全；按请求或可变状态、`last_tokens > 0`、`@pllm.train_in_forward` 与 `@pllm.custom_attention` 会算出随请求变化的 K/V | 保持 `enable_prefix_caching=False`（默认），或让模型只读不可变的 `InstanceState`（且 `last_tokens=0`） |
+| `disable prefix caching and KV offload (enable_prefix_caching=False, kv_offload=None): ...` | 前缀缓存只在模型钩子无状态或仅读不可变 `InstanceState`（且 `last_tokens == 0`）时安全；按请求或可变状态、`last_tokens > 0`、`@pllm.train_in_forward` 与 `@pllm.custom_attention` 会算出随请求变化的 K/V | 保持 `enable_prefix_caching=False` 和 `kv_offload=None`（默认），或让模型只读不可变的 `InstanceState`（且 `last_tokens=0`） |
 | `...; set ModelConfig(cuda_graphs="auto") or cuda_graphs=False` | `cuda_graphs=True` 要求整模型进图，而报错点名的写法需要 eager | 去掉那个写法，或用 `cuda_graphs="auto"`（默认），原因会写进 `diagnostics().eager_reason` |
 | `@pllm.custom_attention needs vLLM's FlashAttention 2 backend; set VLLM_ATTENTION_BACKEND=FLASH_ATTN and VLLM_FLASH_ATTN_VERSION=2` | 定制 attention 建立在 vLLM 的 FlashAttention 2 后端上 | 按报错设置两个环境变量 |
 | `@pllm.custom_attention needs unquantized KV; set kv_cache_dtype=auto` | 你的读法按模型精度读 K/V | 保持 `kv_cache_dtype="auto"` |

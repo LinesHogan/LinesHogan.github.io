@@ -1251,7 +1251,7 @@ pllm.ModelConfig(model: str, dtype: Literal['bfloat16', 'float16', 'float32'] = 
 ### `pllm.ExecutionOptions` {#zh-pllmexecutionoptions}
 
 ```text
-pllm.ExecutionOptions(max_host_training_rows: int = 1, cuda_graph_pool_budget_bytes: int | None = None, state_page_budget_bytes: int = 0, execution_peak_budget_bytes: int | None = None, allow_numerical_transforms: bool = True, tuning: Literal['heuristic', 'measured'] = 'heuristic', publish_lag: int = 1, guidance_capacity: int | None = 4096)
+pllm.ExecutionOptions(max_host_training_rows: int = 1, cuda_graph_pool_budget_bytes: int | None = None, state_page_budget_bytes: int = 0, execution_peak_budget_bytes: int | None = None, allow_numerical_transforms: bool = True, tuning: Literal['heuristic', 'measured'] = 'heuristic', publish_lag: int = 1, guidance_capacity: int | None = 4096, allow_in_place_overwrite: bool = False)
 ```
 
 Framework execution policy; lag counts post-sampler steps hidden from readers.
@@ -1294,14 +1294,14 @@ host copy volume).
 ### `pllm.residual` {#zh-pllmresidual}
 
 ```text
-pllm.residual(layer: 'int | Callable[[Any], int]', *, after: "Literal['layer', 'attention']" = 'layer', tokens: "Literal['decode', 'prefill', 'all']" = 'decode') -> 'Any'
+pllm.residual(layer: 'int | Callable[[Any], int] | None' = None, *, after: "Literal['layer', 'attention']" = 'layer', tokens: "Literal['decode', 'prefill', 'all']" = 'decode') -> 'Any'
 ```
 
 The residual stream after decoder layer `layer` (negative from the end): the embedding plus every earlier
 sublayer's output, which the next sublayer normalizes. This is what steering vectors, sparse autoencoders and the
 logit lens read; pllm.hidden(layer) is only the layer's MLP output before it is added to this stream.
 after="attention" reads the stream between the layer's attention and its MLP. Rows are chosen by `tokens` as in
-pllm.hidden.
+pllm.hidden. Inside @pllm.on_layer, omit layer to read the source layer's stream for every scheduled token.
 
 ### `pllm.final_hidden` {#zh-pllmfinal_hidden}
 
@@ -1497,7 +1497,7 @@ One model-hidden vector per KV allocation block, initialized at token zero.
 ### `pllm.Field` {#zh-pllmfield}
 
 ```text
-pllm.Field(shape: 'tuple[int, ...] | Callable[[int, int], tuple[int, ...]]', dtype: "torch.dtype | Literal['auto']" = 'auto')
+pllm.Field(shape: 'tuple[int, ...] | Callable[[int, int], tuple[int, ...]]', dtype: "torch.dtype | Literal['auto']" = 'auto', sparse_dim: 'int | None' = None, dense: 'bool' = False)
 ```
 
 A state field with an explicit dtype, or a shape computed from a projection's (in_features, out_features);
@@ -1816,7 +1816,7 @@ including a short final chunk with ``flush="prompt_end"``.
 ### `pllm.custom_residual` {#zh-pllmcustom_residual}
 
 ```text
-pllm.custom_residual(*, site: 'Site', layers: 'tuple[int, ...] | Callable[[Any], tuple[int, ...]] | None' = None, read: 'str' = '', streams: 'int | Callable[[Any], int]' = 1, state: 'str' = '', chunk: 'int | Callable[[Any], int] | None' = None) -> 'Callable[[F], F]'
+pllm.custom_residual(*, site: 'Site', layers: 'tuple[int, ...] | Callable[[Any], tuple[int, ...]] | None' = None, read: 'str' = '', streams: 'int | Callable[[Any], int]' = 1, state: 'str', chunk: 'int | Callable[[Any], int] | None' = None) -> 'Callable[[Callable[P, R]], StatefulResidual[P, R]]'
 ```
 
 Own the residual update at `site` of `layers` (default: every layer) with this method.
@@ -1830,10 +1830,28 @@ embedding to a "final" method that collapses it. After the site tensors, methods
 pllm.depth(), pllm.value(layer) and pllm.residual(layer) (the same token, earlier in this forward). Tensors are in the
 model dtype; compute in float32 inside the method when needed.
 
-With `state` (a pllm.RequestState with one field) and `chunk`, the method is a stateful sublayer at one site: it
+With `state` alone, run one token at a time and return (stream, {field: next_value}).
+Omitted fields retain their storage. Attach @method.chunk_rule(chunk=K) to a
+second method with the same marker signature to process full prefill chunks;
+tails and decode always run the single-token method. Fields may have different dtypes.
+Use one target site per declared state.
+
+With `state` and explicit legacy `chunk`, the method is a stateful sublayer at one site: it
 sees one chunk of one request, `write(x, y, carry=pllm.parameter(state, ...), ...) -> (stream, next carry)`,
 where every row reads the carry its chunk started with and a chunk's update applies once its last row has run.
 Each row's stream should depend only on that row and the carry.
+
+### `pllm.on_layer` {#zh-pllmon_layer}
+
+```text
+pllm.on_layer(*, layers: 'tuple[int, ...] | Callable[[Any], tuple[int, ...]]', offset: 'int | Callable[[Any], int]') -> 'Callable[[F], F]'
+```
+
+Compute a pure auxiliary result after layer target + offset for each target in layers.
+
+offset must be negative and each source layer nonnegative. Read the source stream
+with pllm.residual(), instance modules/parameters and pllm.depth(). Consumers use
+pllm.result(method_name) at the target layer. Results cover every scheduled token.
 
 ### `pllm.custom_attention` {#zh-pllmcustom_attention}
 
@@ -1911,10 +1929,11 @@ pllm.scan(step: collections.abc.Callable[..., tuple[torch.Tensor, torch.Tensor]]
 
 Run ``step(carry, *slices, *invariants)`` in chunk order, returning exclusive readouts.
 
-Counted calls advance carry only for complete chunks within the device row count;
-inactive capacity still evaluates its readout. Strict, CPU, partial, aliased and
-differentiable calls preserve source operation order. Step owners and closures
-must be immutable; pass varying tensor values through explicit arguments.
+Counted calls advance carry only for complete chunks within the device row count.
+Inactive capacity still evaluates its readout. Counted steps must be functional
+because masking the returned carry cannot undo in-place changes to the caller's carry tensor.
+Strict, CPU, partial, aliased and differentiable calls preserve source operation order.
+Step owners and closures must be immutable. Pass varying tensors through explicit arguments.
 
 ## 宿主与负载之间的数据：导出、导入与投喂 {#zh-sec-7}
 
@@ -2139,6 +2158,19 @@ Pass neutral= with disabled author settings to check zero additive logits, absen
 that return the base residual; neutral model effects the CPU harness does not execute are reported as skips.
 Model execution, host inputs and shared training exceptions are reported as explicit skips.
 
+### `pllm.testing.check_chunk_rule_equivalence` {#zh-pllmtestingcheck_chunk_rule_equivalence}
+
+```text
+pllm.testing.check_chunk_rule_equivalence(step: 'Callable[..., StepResult]', step_chunk: 'Callable[..., StepResult]', x: 'torch.Tensor', y: 'torch.Tensor', *, state: 'Mapping[str, torch.Tensor]', inputs: 'Mapping[str, Any] | None' = None, rtol: 'float' = 1e-05, atol: 'float' = 1e-06) -> 'None'
+```
+
+Compare K token calls with one chunk call on CPU, including every terminal field.
+
+x and y contain exactly K rows. State keys name method arguments and returned
+fields. For aliases, use small wrappers mapping argument names to field names.
+Inputs are invariant keyword arguments. Samples are cloned before each path.
+This checks the supplied examples, not all possible values or chunk lengths.
+
 ### `pllm.testing.check_on_gpu` {#zh-pllmtestingcheck_on_gpu}
 
 ```text
@@ -2147,14 +2179,14 @@ pllm.testing.check_on_gpu(workload: 'Workload', config: 'ModelConfig', *, neutra
 
 Load real engines to check planning, eight steady decode anchors, schedule independence and neutral sampling.
 
-The reference is the workload itself: three prompts are generated one at a time, then together in reverse
-order (chunked, prefill mixed with decode), then together again while vLLM's KV allocator fails once so a
+The reference is the workload itself: three prompts are generated together in reverse order (chunked, prefill
+mixed with decode), then one at a time. A fresh engine generates them together again while vLLM's KV allocator fails once so a
 request is evicted and recomputed. Every request's token IDs must match bitwise, its exports and terminal
 request state within dtype tolerance (chunking and recompute reorder a request's own sums). Exact-decode
 workloads also compare eager execution with the captured graphs. The check runs in a child process whose
 engines use vLLM's batch-invariant kernels (VLLM_BATCH_INVARIANT=1); a crash there is reported as a failed
 check with the child's output. Instance states written while generating and publish_lag reads make solo and
-batched runs legitimately differ: that comparison is reported as a skip, as are declared replay rejections.
+batched runs legitimately differ: the solo and preemption comparisons are skipped, as are declared replay rejections.
 Neutral checks compare greedy and seeded token IDs bitwise when model kernels match vanilla.
 Inductor model hooks can change fusion: those compare teacher-forced full-vocabulary distributions
 on greedy and seeded continuations, with mean/P99 KL <= .001/.01 nats (both directions) and
@@ -2162,8 +2194,7 @@ mean/P99 TV <= .01/.05. Successful checks report the comparison and measured dis
 Causal batches also check that permuting sequences and weights preserves an AdamW update.
 Workloads with custom ops replay CPU-script method and cell inputs on CUDA and compare outputs
 with dtype-default tolerances. The fake decoder excludes model arithmetic from that comparison.
-Needs a CUDA device; multiprocessing and parallel workers are unsupported. The child starts like a
-multiprocessing "spawn" process, so a script that calls this at module level needs `if __name__ == "__main__":`.
+Needs a CUDA device; multiprocessing and parallel workers are unsupported. The child has a 30-minute timeout.
 
 ### `pllm.testing.check_distribution` {#zh-pllmtestingcheck_distribution}
 

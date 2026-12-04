@@ -18,7 +18,7 @@ nav_order: 3
 <div class="post">
 
 <header class="zine-masthead">
-  <div class="zine-kicker" data-i18n-zh="pLLM (Programmable LLM) · 开源推理编程层 v0.5.1 · 兼容 vLLM 0.27–0.34" data-i18n-en="pLLM (Programmable LLM) &middot; Open-Source Release v0.5.1 &middot; vLLM 0.27–0.34">pLLM (Programmable LLM) &middot; Open-Source Release v0.5.1 &middot; vLLM 0.27–0.34</div>
+  <div class="zine-kicker" data-i18n-zh="pLLM (Programmable LLM) · 开源推理编程层 v0.6.0 · 兼容 vLLM 0.27–0.34" data-i18n-en="pLLM (Programmable LLM) &middot; Open-Source Release v0.6.0 &middot; vLLM 0.27–0.34">pLLM (Programmable LLM) &middot; Open-Source Release v0.6.0 &middot; vLLM 0.27–0.34</div>
   <h1 class="post-title" data-i18n-zh="别再为了试个新算法，去改 vLLM 源码了。" data-i18n-en="Stop forking vLLM to test a new idea.">Stop forking vLLM to test a new idea.</h1>
   <p class="zine-deck" data-i18n-zh="读取内部隐藏状态、按请求挂载私有快权重，或在解码时运行在线训练——直接编译进未修改原版 vLLM 的连续批处理与静态 CUDA Graph。" data-i18n-en="Read hidden states, attach per-request fast weights, or run online decode-time training—compiled directly into unmodified vLLM’s continuous batching and CUDA graphs.">Read hidden states, attach per-request fast weights, or run online decode-time training—compiled directly into unmodified vLLM’s continuous batching and CUDA graphs.</p>
 </header>
@@ -26,9 +26,11 @@ nav_order: 3
 <div class="zine-dispatch" data-title-zh="pLLM：别再为了试新算法去改 vLLM 源码了" data-title-en="pLLM: Stop forking vLLM to test a new idea.">
   <div class="zine-dispatch-links">
     <a class="zine-pill-link primary" href="https://github.com/LinesHogan/pLLM" target="_blank" rel="noopener">GitHub &middot; LinesHogan/pLLM ↗</a>
-    <a class="zine-pill-link" href="https://github.com/LinesHogan/pLLM/releases/tag/v0.5.1" target="_blank" rel="noopener">Release v0.5.1 ↗</a>
+    <a class="zine-pill-link" href="https://github.com/LinesHogan/pLLM/releases/tag/v0.6.0" target="_blank" rel="noopener">Release v0.6.0 ↗</a>
+    <a class="zine-pill-link" href="https://github.com/LinesHogan/pLLM/tree/main/pllm_trainkit" target="_blank" rel="noopener">pllm_trainkit ↗</a>
     <a class="zine-pill-link accent" data-i18n-zh="上手教程与文档 ↓" data-i18n-en="Tutorials &amp; Docs ↓" href="#docs">Tutorials &amp; Docs ↓</a>
     <a class="zine-pill-link" data-i18n-zh="背后的故事与拆解 ({{ pllm_posts.size }}) ↓" data-i18n-en="Essays &amp; Stories ({{ pllm_posts.size }}) ↓" href="#blog">Essays &amp; Stories ({{ pllm_posts.size }}) ↓</a>
+    <a class="zine-pill-link" data-i18n-zh="TTT 协同设计指南 →" data-i18n-en="TTT Co-Design Guide →" href="{{ '/blog/2026/pllm-12-hitchhikers-guide-to-ttt-codesign/' | relative_url }}">TTT Co-Design Guide →</a>
     <a class="zine-pill-link" data-i18n-zh="ICML 2026 论文 (ESamp) ↗" data-i18n-en="ICML 2026 Paper (ESamp) ↗" href="https://proceedings.mlr.press/v306/zeng26m.html" target="_blank" rel="noopener">ICML 2026 Paper (ESamp) ↗</a>
     {% if sync.commit_sha %}
     <a class="zine-pill-link" href="{{ sync.commit_url }}" target="_blank" rel="noopener" title="Auto-synced from LinesHogan/pLLM">Sync @ {{ sync.commit_sha }} ↗</a>
@@ -69,6 +71,49 @@ nav_order: 3
     <figcaption class="pllm-fig-caption">从研究代码到满血并发 · 左侧用纯 Python 声明你的算法逻辑；中间在 CPU 上不到 2 秒完成多租户安全校验；右侧自动编译进未修改的原版 vLLM。</figcaption>
   </figure>
 </div>
+
+<section id="v0-6-0" class="pllm-release-box" aria-label="What's New in pLLM v0.6.0">
+  <div class="pllm-release-head">
+    <div class="pllm-release-head-title">
+      <span class="pllm-release-badge">NEW &middot; v0.6.0</span>
+      <h2 class="pllm-release-heading" data-i18n-zh="v0.6.0 大版本更新亮点" data-i18n-en="What’s New in pLLM v0.6.0">What’s New in pLLM v0.6.0</h2>
+    </div>
+    <span class="pllm-release-note" data-i18n-zh="配套深度机制博客（寄存器染色显存管理 &amp; rFFT 视频码流处理）筹备中" data-i18n-en="Deep-dive blog on register-colored memory &amp; rFFT video streams coming soon">Deep-dive blog on register-colored memory &amp; rFFT video streams coming soon</span>
+  </div>
+
+  <div class="pllm-release-grid">
+    <div class="pllm-release-item wide">
+      <div class="pllm-release-tag" data-i18n-zh="01 · 类寄存器染色与稀疏 IO" data-i18n-en="01 &middot; Register Coloring &amp; Native Sparse IO">01 &middot; Register Coloring &amp; Native Sparse IO</div>
+      <h3 class="pllm-release-title" data-i18n-zh="显存从 O(2N) 压到 O(N+1)，4B In-Place TTT 跑上 bs=8（234.38 tok/s · 4.28×）" data-i18n-en="O(2N) → O(N+1) State VRAM: 4B In-Place TTT Hits bs=8 (234.38 tok/s · 4.28×)">O(2N) → O(N+1) State VRAM: 4B In-Place TTT Hits bs=8 (234.38 tok/s · 4.28×)</h3>
+      <p class="pllm-release-desc" data-i18n-zh="打穿 FX Graph 与 CoW，支持细粒度时变显存管理（allow_in_place_overwrite=True）与 Triton CUDA Graph 原生稀疏 IO。单张 RTX 4090 上 4B In-Place TTT 在 bs=4 的状态池从 5.65 GiB 减半至 2.86 GiB，同等 5.65 GiB 即可并发 bs=8 达 234.38 tok/s（官方单流 4.28×，视显存与上下文可达 8×–10× 批大小），符合规范的 TTT 算法无需修改代码即可生效。" data-i18n-en="Piercing FX graphs and CoW unlocks fine-grained time-varying state memory (allow_in_place_overwrite=True) and Triton-based CUDA-Graph sparse IO. On a single 24 GiB RTX 4090, 4B In-Place TTT bs=4 state VRAM drops from 5.65 to 2.86 GiB, fitting bs=8 at 234.38 tok/s in the same 5.65 GiB (4.28× official throughput; 8×–10× batch size by VRAM/context)—with zero workload code edits.">Piercing FX graphs and CoW unlocks fine-grained time-varying state memory (allow_in_place_overwrite=True) and Triton-based CUDA-Graph sparse IO. On a single 24 GiB RTX 4090, 4B In-Place TTT bs=4 state VRAM drops from 5.65 to 2.86 GiB, fitting bs=8 at 234.38 tok/s in the same 5.65 GiB (4.28× official throughput; 8×–10× batch size by VRAM/context)—with zero workload code edits.</p>
+    </div>
+
+    <div class="pllm-release-item wide">
+      <div class="pllm-release-tag" data-i18n-zh="02 · 官方架构支持 · 致谢 @myboker" data-i18n-en="02 &middot; Official Concertina Support &middot; Thanks @myboker">02 &middot; Official Concertina Support &middot; Thanks @myboker</div>
+      <h3 class="pllm-release-title" data-i18n-zh="成为 Concertina 官方推理实现，吞吐提升至 1.3×" data-i18n-en="Official Concertina Inference Backend at 1.3× Throughput">Official Concertina Inference Backend at 1.3× Throughput</h3>
+      <p class="pllm-release-desc" data-i18n-zh="在社区贡献者 @myboker 协助下，pLLM 正式成为折叠层架构 Concertina（arXiv:2611.18113）的官方推理实现。通过 SharedLayers 权重共享、融合门控低秩 Triton 算子与原生 CUDA Graph 捕获，吞吐量提升至 Concertina 自行适配 pLLM 实现的 1.3×。" data-i18n-en="Built with @myboker, pLLM is now the official inference implementation for the Concertina folded-layer architecture (arXiv:2611.18113). Combining SharedLayers weight tying, a fused gated low-rank Triton kernel, and native CUDA graphs yields 1.3× the throughput of Concertina’s standalone pLLM adaptation.">Built with @myboker, pLLM is now the official inference implementation for the Concertina folded-layer architecture (arXiv:2611.18113). Combining SharedLayers weight tying, a fused gated low-rank Triton kernel, and native CUDA graphs yields 1.3× the throughput of Concertina’s standalone pLLM adaptation.</p>
+    </div>
+
+    <div class="pllm-release-item">
+      <div class="pllm-release-tag" data-i18n-zh="03 · 视频码流原生模型" data-i18n-en="03 &middot; Video Byte-Stream Native">03 &middot; Video Byte-Stream Native</div>
+      <h3 class="pllm-release-title" data-i18n-zh="rFFT 加速视频码流预处理" data-i18n-en="rFFT Video Byte-Stream Preprocessing">rFFT Video Byte-Stream Preprocessing</h3>
+      <p class="pllm-release-desc" data-i18n-zh="以 2N 点镜像 rFFT 与半采样相移替代稠密余弦基矩阵，显著降低视频码流预处理阶段的显存占用并提升数值精度，让 video byte-stream native 模型得以高效落地。" data-i18n-en="Replaces dense cosine basis matrices with a mirrored 2N-point rFFT Type-II DCT and half-sample phase shift—slashing preprocessing VRAM and improving numerical precision for video byte-stream native models.">Replaces dense cosine basis matrices with a mirrored 2N-point rFFT Type-II DCT and half-sample phase shift—slashing preprocessing VRAM and improving numerical precision for video byte-stream native models.</p>
+    </div>
+
+    <div class="pllm-release-item">
+      <div class="pllm-release-tag" data-i18n-zh="04 · 训练生态与协同设计" data-i18n-en="04 &middot; Training Toolkit &amp; Co-Design">04 &middot; Training Toolkit &amp; Co-Design</div>
+      <h3 class="pllm-release-title" data-i18n-zh="pllm_trainkit 与 TTT 协同设计指南" data-i18n-en="pllm_trainkit &amp; TTT Co-Design Guide">pllm_trainkit &amp; TTT Co-Design Guide</h3>
+      <p class="pllm-release-desc" data-i18n-zh="应社区建议推出零外部依赖的纯 PyTorch 训练套件 pllm_trainkit（随每次大版本同步更新），解耦残差/循环深度改写、快权重叠加、稀疏撤销日志与可微扫描；同步发布双语 TTT 算法-系统协同设计指南。" data-i18n-en="Introduces pllm_trainkit—a standalone pure-PyTorch training toolkit updated with every major release, decoupling residual/depth surgery, fast-weight overlays, sparse undo logs, and differentiable scans—alongside the bilingual TTT system-algorithm co-design guide.">Introduces pllm_trainkit—a standalone pure-PyTorch training toolkit updated with every major release, decoupling residual/depth surgery, fast-weight overlays, sparse undo logs, and differentiable scans—alongside the bilingual TTT system-algorithm co-design guide.</p>
+    </div>
+
+    <div class="pllm-release-item">
+      <div class="pllm-release-tag" data-i18n-zh="05 · 稳定性与内核瘦身" data-i18n-en="05 &middot; Hardening &amp; Core Cleanup">05 &middot; Hardening &amp; Core Cleanup</div>
+      <h3 class="pllm-release-title" data-i18n-zh="更稳健的 TP、KV Offload 与精简代码" data-i18n-en="Hardened TP, KV Offload &amp; Leaner Core">Hardened TP, KV Offload &amp; Leaner Core</h3>
+      <p class="pllm-release-desc" data-i18n-zh="集中修复大量社区反馈缺陷，清除了冗余过度抽象，收紧契约校验与跨卡局部求和守卫，带来更稳定的多卡张量并行（TP）与 KV Offload。" data-i18n-en="Closes a wide wave of community-reported bugs and strips out redundant over-abstractions across lowering, ledgers, and contracts, delivering noticeably more reliable multi-GPU Tensor Parallelism and KV offload.">Closes a wide wave of community-reported bugs and strips out redundant over-abstractions across lowering, ledgers, and contracts, delivering noticeably more reliable multi-GPU Tensor Parallelism and KV offload.</p>
+    </div>
+
+  </div>
+</section>
 
 <div class="pllm-bento-grid">
   <div class="pllm-bento-card">
@@ -115,92 +160,120 @@ nav_order: 3
     </div>
 
     <div class="pllm-bench-group">
-      <div class="pllm-bench-subtitle" data-i18n-zh="2 · 128 并发边解码边跑独立在线训练 (ESamp · 每个请求挂独立 MLP + AdamW)" data-i18n-en="2 &middot; 128-Request Online Training During Decode (ESamp &middot; Private MLP + AdamW Each)">2 &middot; 128-Request Online Training During Decode (ESamp &middot; Private MLP + AdamW Each)</div>
+      <div class="pllm-bench-subtitle" data-i18n-zh="2 · 128 并发边解码边跑独立在线训练 (ESamp · 每个请求挂独立 MLP + AdamW · v0.6.0 复测)" data-i18n-en="2 &middot; 128-Request Online Training During Decode (ESamp &middot; Private MLP + AdamW Each &middot; v0.6.0)">2 &middot; 128-Request Online Training During Decode (ESamp &middot; Private MLP + AdamW Each &middot; v0.6.0)</div>
       <div class="pllm-bar-row">
         <div class="pllm-bar-meta">
-          <span class="pllm-bar-name" data-i18n-zh="逐词跑 AdamW 在线训练 (原版基线 5,894 tok/s)" data-i18n-en="Per-token AdamW training (vs. 5,894 native)">Per-token AdamW training (vs. 5,894 native)</span>
-          <span class="pllm-bar-val">5,738 tok/s (97.4%)</span>
+          <span class="pllm-bar-name" data-i18n-zh="逐词跑 AdamW 在线训练 (原版基线 6,034 tok/s)" data-i18n-en="Per-token AdamW training (vs. 6,034 native)">Per-token AdamW training (vs. 6,034 native)</span>
+          <span class="pllm-bar-val">5,882 tok/s (97.5%)</span>
         </div>
-        <div class="pllm-bar-track"><div class="pllm-bar-fill emerald" style="width: 97.4%"></div></div>
+        <div class="pllm-bar-track"><div class="pllm-bar-fill emerald" style="width: 97.5%"></div></div>
       </div>
       <div class="pllm-bar-row">
         <div class="pllm-bar-meta">
           <span class="pllm-bar-name" data-i18n-zh="在线训练 + 采样分布实时引导同时开启 (ESamp)" data-i18n-en="Online training + live guided sampling (ESamp)">Online training + live guided sampling (ESamp)</span>
-          <span class="pllm-bar-val">5,678 tok/s (96.3%)</span>
+          <span class="pllm-bar-val">5,811 tok/s (96.4%)</span>
         </div>
-        <div class="pllm-bar-track"><div class="pllm-bar-fill red" style="width: 96.3%"></div></div>
+        <div class="pllm-bar-track"><div class="pllm-bar-fill red" style="width: 96.4%"></div></div>
       </div>
     </div>
 
     <div class="pllm-bench-group">
-      <div class="pllm-bench-subtitle" data-i18n-zh="3 · 为 4B Test-Time Training 直接解锁并发批处理 (对比官方仅 bs=1 实现)" data-i18n-en="3 &middot; Unlocking Batch Concurrency for 4B Test-Time Training (vs. Official bs=1)">3 &middot; Unlocking Batch Concurrency for 4B Test-Time Training (vs. Official bs=1)</div>
+      <div class="pllm-bench-subtitle" data-i18n-zh="3 · 4B In-Place TTT (prompt 4096 · 单张 24 GiB RTX 4090 · 状态池显存减半至 2.86 GiB @ bs=4)" data-i18n-en="3 &middot; 4B In-Place TTT (4096 prompt &middot; Single 24 GiB RTX 4090 &middot; Half State VRAM at bs=4)">3 &middot; 4B In-Place TTT (4096 prompt &middot; Single 24 GiB RTX 4090 &middot; Half State VRAM at bs=4)</div>
       <div class="pllm-bar-row">
         <div class="pllm-bar-meta">
           <span class="pllm-bar-name" data-i18n-zh="官方 Hugging Face 实现 (仅支持单请求 bs=1)" data-i18n-en="Official Hugging Face Code (bs=1 only)">Official Hugging Face Code (bs=1 only)</span>
-          <span class="pllm-bar-val">54.8 tok/s (1.00&times;)</span>
+          <span class="pllm-bar-val">54.79 tok/s (1.00&times;)</span>
         </div>
-        <div class="pllm-bar-track"><div class="pllm-bar-fill" style="width: 31.9%"></div></div>
+        <div class="pllm-bar-track"><div class="pllm-bar-fill" style="width: 23.4%"></div></div>
       </div>
       <div class="pllm-bar-row">
         <div class="pllm-bar-meta">
-          <span class="pllm-bar-name" data-i18n-zh="pLLM 单请求 (~25 行 Python 声明)" data-i18n-en="pLLM Single Request (~25 lines of Python)">pLLM Single Request (~25 lines of Python)</span>
-          <span class="pllm-bar-val">73.0 tok/s (1.33&times;)</span>
+          <span class="pllm-bar-name" data-i18n-zh="pLLM v0.6.0 · 单请求 bs=1 (~25 行纯 Python)" data-i18n-en="pLLM v0.6.0 · Single Request bs=1 (~25 lines Python)">pLLM v0.6.0 · Single Request bs=1 (~25 lines Python)</span>
+          <span class="pllm-bar-val">79.45 tok/s (1.45&times;)</span>
         </div>
-        <div class="pllm-bar-track"><div class="pllm-bar-fill blue" style="width: 42.6%"></div></div>
+        <div class="pllm-bar-track"><div class="pllm-bar-fill blue" style="width: 33.9%"></div></div>
       </div>
       <div class="pllm-bar-row">
         <div class="pllm-bar-meta">
-          <span class="pllm-bar-name" data-i18n-zh="pLLM 4 请求并发批处理 (直接解锁 3 倍+ 吞吐)" data-i18n-en="pLLM 4 Concurrent Requests (Batching Unlocked)">pLLM 4 Concurrent Requests (Batching Unlocked)</span>
-          <span class="pllm-bar-val">171.6 tok/s (3.13&times;)</span>
+          <span class="pllm-bar-name" data-i18n-zh="pLLM v0.6.0 · 默认 CoW 4 并发 (状态池 5.65 GiB)" data-i18n-en="pLLM v0.6.0 · Default CoW bs=4 (5.65 GiB pool)">pLLM v0.6.0 · Default CoW bs=4 (5.65 GiB pool)</span>
+          <span class="pllm-bar-val">185.11 tok/s (3.38&times;)</span>
+        </div>
+        <div class="pllm-bar-track"><div class="pllm-bar-fill blue" style="width: 79.0%"></div></div>
+      </div>
+      <div class="pllm-bar-row">
+        <div class="pllm-bar-meta">
+          <span class="pllm-bar-name" data-i18n-zh="pLLM v0.6.0 · 原地覆写 8 并发 (同样 5.65 GiB · 8× bsz)" data-i18n-en="pLLM v0.6.0 · In-Place Overwrite bs=8 (same 5.65 GiB)">pLLM v0.6.0 · In-Place Overwrite bs=8 (same 5.65 GiB)</span>
+          <span class="pllm-bar-val">234.38 tok/s (4.28&times;)</span>
         </div>
         <div class="pllm-bar-track"><div class="pllm-bar-fill mustard" style="width: 100%"></div></div>
+      </div>
+    </div>
+
+    <div class="pllm-bench-group">
+      <div class="pllm-bench-subtitle" data-i18n-zh="4 · Concertina 折叠层架构 · 官方实现（融合 Triton 门控低秩 + 原生 CUDA Graph）" data-i18n-en="4 &middot; Concertina Folded-Layer Architecture &middot; Official Backend (Fused Triton + CUDA Graph)">4 &middot; Concertina Folded-Layer Architecture &middot; Official Backend (Fused Triton + CUDA Graph)</div>
+      <div class="pllm-bar-row">
+        <div class="pllm-bar-meta">
+          <span class="pllm-bar-name" data-i18n-zh="Concertina 自行适配 pLLM 基线" data-i18n-en="Concertina Standalone pLLM Adaptation">Concertina Standalone pLLM Adaptation</span>
+          <span class="pllm-bar-val">1.00&times;</span>
+        </div>
+        <div class="pllm-bar-track"><div class="pllm-bar-fill" style="width: 76.9%"></div></div>
+      </div>
+      <div class="pllm-bar-row">
+        <div class="pllm-bar-meta">
+          <span class="pllm-bar-name" data-i18n-zh="pLLM v0.6.0 官方实现 (SharedLayers + CUDA Graph)" data-i18n-en="pLLM v0.6.0 Official (SharedLayers + CUDA Graph)">pLLM v0.6.0 Official (SharedLayers + CUDA Graph)</span>
+          <span class="pllm-bar-val">1.30&times;</span>
+        </div>
+        <div class="pllm-bar-track"><div class="pllm-bar-fill emerald" style="width: 100%"></div></div>
       </div>
     </div>
 
   </div>
 
   <div class="pllm-bento-card blue">
-    <div class="pllm-card-kicker" data-i18n-zh="告别分支维护税 · 从实验一路通往线上服务" data-i18n-en="Zero Maintenance Tax &middot; From Idea to Production">Zero Maintenance Tax &middot; From Idea to Production</div>
+    <div class="pllm-card-kicker" data-i18n-zh="告别分支维护税 · 从训练套件一路通往线上服务" data-i18n-en="Zero Maintenance Tax &middot; From Training Kit to Production Serving">Zero Maintenance Tax &middot; From Training Kit to Production Serving</div>
     <h2 class="pllm-card-heading" data-i18n-zh="vLLM 升级代码不废，上 GPU 前先抓出并发隐患" data-i18n-en="Upgrade vLLM Anytime. Catch Bugs Before Renting a GPU.">Upgrade vLLM Anytime. Catch Bugs Before Renting a GPU.</h2>
 
     <div class="pllm-kpi-grid">
       <div class="pllm-kpi-tile">
-        <div class="pllm-kpi-num" data-i18n-zh="0 行改引擎" data-i18n-en="0 Engine Edits">0 Engine Edits</div>
-        <div class="pllm-kpi-caption" data-i18n-zh="直接装在原版 vLLM 上，彻底告别维护私有分支" data-i18n-en="Runs on pip-installed vLLM; never rebase a fork again">Runs on pip-installed vLLM; never rebase a fork again</div>
+        <div class="pllm-kpi-num">O(N+1)</div>
+        <div class="pllm-kpi-caption" data-i18n-zh="FX Graph + CoW 类寄存器染色，TTT 批大小扩至官方 8–10×" data-i18n-en="FX-graph + CoW register coloring scales TTT bsz to 8–10×">FX-graph + CoW register coloring scales TTT bsz to 8–10×</div>
       </div>
       <div class="pllm-kpi-tile">
-        <div class="pllm-kpi-num">15 Families</div>
-        <div class="pllm-kpi-caption" data-i18n-zh="兼容 vLLM 0.27–0.34、主流架构、量化与多卡并行" data-i18n-en="Works across vLLM 0.27–0.34, quantization &amp; multi-GPU TP">Works across vLLM 0.27–0.34, quantization &amp; multi-GPU TP</div>
+        <div class="pllm-kpi-num" data-i18n-zh="1.3× 吞吐" data-i18n-en="1.3× Speedup">1.3× Speedup</div>
+        <div class="pllm-kpi-caption" data-i18n-zh="Concertina 官方实现：融合算子 + CUDA Graph（致谢 @myboker）" data-i18n-en="Official Concertina impl: fused kernel + CUDA graphs">Official Concertina impl: fused kernel + CUDA graphs</div>
+      </div>
+      <div class="pllm-kpi-tile">
+        <div class="pllm-kpi-num" data-i18n-zh="0 行改引擎" data-i18n-en="0 Engine Edits">0 Engine Edits</div>
+        <div class="pllm-kpi-caption" data-i18n-zh="兼容原版 vLLM 0.27–0.34、15 类架构、稳健 TP 与 KV Offload" data-i18n-en="Stock vLLM 0.27–0.34 across 15 families, TP &amp; KV offload">Stock vLLM 0.27–0.34 across 15 families, TP &amp; KV offload</div>
       </div>
       <div class="pllm-kpi-tile">
         <div class="pllm-kpi-num" data-i18n-zh="CPU 2 秒验错" data-i18n-en="&lt; 2s CPU Check">&lt; 2s CPU Check</div>
         <div class="pllm-kpi-caption" data-i18n-zh="不用租 GPU，在笔记本上提前查出多请求串味与抢占漏洞" data-i18n-en="Catches cross-request leaks on your laptop without a GPU">Catches cross-request leaks on your laptop without a GPU</div>
       </div>
       <div class="pllm-kpi-tile">
-        <div class="pllm-kpi-num" data-i18n-zh="在线秒级切层" data-i18n-en="Live Layer Switch">Live Layer Switch</div>
-        <div class="pllm-kpi-caption" data-i18n-zh="服务运行中随时切换观测层或引导层，无需停机重录图" data-i18n-en="Switch probe, steering, or LoRA layers with zero downtime">Switch probe, steering, or LoRA layers with zero downtime</div>
-      </div>
-      <div class="pllm-kpi-tile">
         <div class="pllm-kpi-num">+0.05 ms</div>
         <div class="pllm-kpi-caption" data-i18n-zh="128 并发开启激活引导增加的每词延迟（单请求 +0.02 ms）" data-i18n-en="Per-token latency added by steering at 128 concurrency">Per-token latency added by steering at 128 concurrency</div>
       </div>
       <div class="pllm-kpi-tile">
-        <div class="pllm-kpi-num" data-i18n-zh="一套代码上线" data-i18n-en="Eval to Serving">Eval to Serving</div>
-        <div class="pllm-kpi-caption" data-i18n-zh="同一个 Python 类无缝跑批量评测、异步调用与 OpenAI 接口" data-i18n-en="Same Python class runs batch evals, async &amp; OpenAI SSE">Same Python class runs batch evals, async &amp; OpenAI SSE</div>
+        <div class="pllm-kpi-num">trainkit</div>
+        <div class="pllm-kpi-caption" data-i18n-zh="独立纯 PyTorch 训练套件，随每个大版本同步更新" data-i18n-en="Standalone pure-PyTorch training kit synced per major release">Standalone pure-PyTorch training kit synced per major release</div>
       </div>
     </div>
 
     <div class="pllm-chip-cloud">
+      <span class="pllm-chip hi">O(N+1) Register Coloring</span>
+      <span class="pllm-chip hi">Triton Sparse IO</span>
+      <span class="pllm-chip hi">Concertina (Official)</span>
+      <span class="pllm-chip hi">rFFT Video Stream</span>
+      <span class="pllm-chip hi">pllm_trainkit</span>
       <span class="pllm-chip hi">Qwen2 / Qwen3 / Qwen3.5</span>
       <span class="pllm-chip hi">DeepSeek V2 / V3 (MLA)</span>
-      <span class="pllm-chip hi">Llama 3</span>
+      <span class="pllm-chip">Llama 3</span>
       <span class="pllm-chip">Mistral &amp; Mixtral</span>
       <span class="pllm-chip">Gemma 2 / 3</span>
-      <span class="pllm-chip">Phi-3</span>
-      <span class="pllm-chip">GLM-4</span>
-      <span class="pllm-chip">gpt-oss</span>
+      <span class="pllm-chip">Phi-3 / GLM-4 / gpt-oss</span>
       <span class="pllm-chip hi">GPTQ / AWQ / FP8</span>
-      <span class="pllm-chip hi">Multi-GPU TP</span>
+      <span class="pllm-chip hi">Hardened TP &amp; KV Offload</span>
       <span class="pllm-chip hi">Claude / Codex / Cursor Skill</span>
     </div>
 
@@ -223,7 +296,8 @@ nav_order: 3
     <button type="button" class="pllm-tab-btn" data-pllm-tab="route" role="tab" aria-selected="false" data-i18n-zh="2 · 在线秒级切层与激活引导" data-i18n-en="2 &middot; Switch Steering Layers Live">2 &middot; Switch Steering Layers Live</button>
     <button type="button" class="pllm-tab-btn" data-pllm-tab="dola" role="tab" aria-selected="false" data-i18n-zh="3 · 跨层对比解码 (DoLa)" data-i18n-en="3 &middot; Cross-Layer Contrast (DoLa)">3 &middot; Cross-Layer Contrast (DoLa)</button>
     <button type="button" class="pllm-tab-btn" data-pllm-tab="adapter" role="tab" aria-selected="false" data-i18n-zh="4 · 按请求实时生成独立 LoRA" data-i18n-en="4 &middot; Per-Request Dynamic LoRA">4 &middot; Per-Request Dynamic LoRA</button>
-    <button type="button" class="pllm-tab-btn" data-pllm-tab="serve" role="tab" aria-selected="false" data-i18n-zh="5 · 一行命令启动 OpenAI 服务" data-i18n-en="5 &middot; Serve as OpenAI Endpoint">5 &middot; Serve as OpenAI Endpoint</button>
+    <button type="button" class="pllm-tab-btn" data-pllm-tab="trainkit" role="tab" aria-selected="false" data-i18n-zh="5 · 纯 PyTorch 训练套件 (pllm_trainkit)" data-i18n-en="5 &middot; Pure-PyTorch Training Kit">5 &middot; Pure-PyTorch Training Kit</button>
+    <button type="button" class="pllm-tab-btn" data-pllm-tab="serve" role="tab" aria-selected="false" data-i18n-zh="6 · 一行命令启动 OpenAI 服务" data-i18n-en="6 &middot; Serve as OpenAI Endpoint">6 &middot; Serve as OpenAI Endpoint</button>
   </div>
 
   <div class="pllm-tab-panel" data-pllm-panel="esamp" markdown="1">
@@ -366,6 +440,37 @@ class PromptLoRA(pllm.Workload):
     def generate_adapter(self, h: torch.Tensor = pllm.hidden(4)) -> dict[str, torch.Tensor]:
         seed = h[:, :4]
         return {"a": seed.unsqueeze(-1).expand(-1, 4, h.shape[-1]) * 0.01, "b": torch.zeros(h.shape[0], h.shape[-1], 4, device=h.device, dtype=h.dtype)}
+```
+
+  </div>
+
+  <div class="pllm-tab-panel is-hidden" data-pllm-panel="trainkit" markdown="1">
+
+<div class="pllm-step-pills">
+  <span class="pllm-step-pill" data-i18n-zh="零引擎依赖：仅需 PyTorch，可直接拷入训练仓库" data-i18n-en="Zero serving deps: pure PyTorch, drop-in copy">Zero serving deps: pure PyTorch, drop-in copy</span>
+  <span class="pllm-step-arrow">→</span>
+  <span class="pllm-step-pill" data-i18n-zh="覆盖原语：循环深度、快权重叠加、稀疏撤销日志、可微扫描" data-i18n-en="Primitives: looped depth, fast weights, sparse undo log, scans">Primitives: looped depth, fast weights, sparse undo log, scans</span>
+  <span class="pllm-step-arrow">→</span>
+  <span class="pllm-step-pill" data-i18n-zh="双轨校验：用 verify_chunk_equivalence 对齐训练与推理" data-i18n-en="Parity check: align training chunks with serving steps">Parity check: align training chunks with serving steps</span>
+</div>
+
+```python
+import torch
+from pllm_trainkit import SparseChunkOutput, run_layers, run_sparse_chunks
+
+# 1. Looped-depth / custom-schedule execution with history lookahead and checkpointed taps
+y, tapped = run_layers(
+    layers, x, schedule=(0, 1, 2, 1, 2, 3), lookahead=2,
+    checkpoint=True, taps=(2,), detach_taps=False,
+)
+
+# 2. Sparse-table chunk training backed by an O(writes) undo log instead of full-table copies
+def chunk(table: torch.Tensor, x_chunk: torch.Tensor, scale: torch.Tensor) -> SparseChunkOutput:
+    ids = torch.tensor([3, 7], device=table.device)
+    values = (table.index_select(0, ids) * scale + x_chunk).tanh()
+    return SparseChunkOutput(values.sum(0), ids, values)
+
+out, final_table = run_sparse_chunks(chunk, table, chunks, scale, sparse_dim=0)
 ```
 
   </div>

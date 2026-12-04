@@ -147,6 +147,8 @@ return "reset" if (applied & _rewritten(graph)) or custom or probe.custom_attent
 
 最后摊开这本多版本账单的物理边界：在 `Qwen2.5-7B`、128 并发下跑秩为 4 的每请求在线训练（`publish_lag=1`，参数 384 页、动量 256 页），整座状态池仅占 **`110 MiB`** 显存，吞吐维持在原生的 **97.4%**；但因为“整字段成页”加上启动期锁死容量上限，如果你塞入每请求 `[2560, 9728]` 的 6 层全秩快权重，4 并发预留 8 份根就会吃掉 **`5.6 GiB`** KV 缓存预算，稀疏改两行也会触发整字段写放大，且外部导入速率快过慢请求排空速率时会主动抛出非阻塞 `WindowBackpressure` 背压异常。把不可变版本请回显存需要付预留池的钱，换来的是两条异步硬件流在微秒级交错下绝不算错一个比特。
 
+> **v0.6.0 更新**：上述两项边界已在 `v0.6.0` 中针对性补齐——稀疏行更新引入了 GPU 原生 `SparseEntryPool` 消除整字段写放大；对于 `reset` 抢占下的稠密块更新状态（如 4B In-Place TTT），新增可选 `ExecutionOptions(allow_in_place_overwrite=True)` 将状态池从 `2N` 压到 `N` 页（`bs=4` 状态池由 `5.65 GiB` 降至 `2.86 GiB`，同样 `5.65 GiB` 即可并发 `bs=8` 达 `234.38 tok/s`，以 abort 时 poison 对应请求替代单步 CoW 回滚）。
+
 </div>
 
 <div class="zine-lang-panel is-hidden" data-lang-panel="en" lang="en" markdown="1">
@@ -267,6 +269,8 @@ return "reset" if (applied & _rewritten(graph)) or custom or probe.custom_attent
 This Rust-ledger + CUDA-event MVCC engine backs every stateful workload in **[pLLM](https://github.com/LinesHogan/pLLM)** (`pllm`), paired with automatic `float32` promotion on optimizer-updated fields and recurrences (across a 32k-token, chunk-64 recurrence test, `float32` relative error stays at $$3.7 \times 10^{-4}$$ versus $$1.4 \times 10^{-1}$$ in `bfloat16`—nearly three orders of magnitude cleaner).
 
 On `Qwen2.5-7B` at 128-way concurrency, rank-4 per-request online training (`publish_lag=1`: 384 parameter pages, 256 optimizer pages) takes **`110 MiB`** total and sustains **97.4%** of stateless throughput. Whole-field fixed-ceiling pools carry clear trade-offs on giant states, however: 6-layer full-rank `[2560, 9728]` fast weights on 4B consume **`5.6 GiB`** across 4 requests, mutating two rows copies the whole field, and outrunning slow-client snapshot drain raises non-blocking `WindowBackpressure`. Paying upfront for versioned slots buys a guarantee no lock can match: asynchronous streams interleaving at microsecond granularity without corrupting a single bit.
+
+> **v0.6.0 Update**: Both ceilings above are directly addressed in `v0.6.0`—sparse row updates now route through a GPU-native `SparseEntryPool` to avoid whole-field write amplification, and proven request-local `ChunkUpdate` states under `reset` preemption can opt into `ExecutionOptions(allow_in_place_overwrite=True)` to shrink reservations from `2N` to `N` pages (cutting 4B In-Place TTT `bs=4` state pool from `5.65 GiB` to `2.86 GiB` and unlocking `bs=8` at `234.38 tok/s` in the same `5.65 GiB`, trading single-step CoW rollback for poison-on-abort).
 
 </div>
 

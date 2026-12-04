@@ -184,6 +184,7 @@ pLLM 的文档按用途分成五类，每一页只做一件事：**教程**带�
 ## 延伸阅读 {#zh-sec-7}
 
 - [独立技术随笔 (中/英)](/pllm/#blog)：围绕推理期算法趋势、统一张量状态层、调度器复盘、带宽配额、尾声位变换、编译图快权重训练、静态图指针寻址、显存 MVCC/RCU、注意力布局、`attn_metadata` 解包及多租户核验的十一篇独立文章
+- [内部底层原语与 CUDA Graph 兼容性台账](https://github.com/LinesHogan/pLLM/blob/main/doc/dev/internal-primitives.md)：面向内核与执行层开发者的内部能力索引（Triton 算子、图捕获不变量、状态存储与已实现未接通路径清单）
 
 ## 示例库 {#zh-sec-8}
 

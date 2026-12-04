@@ -93,6 +93,128 @@
   text-align: center;
 }
 
+/* v0.6.0 release highlights strip */
+.pllm-release-box {
+  background-color: var(--zine-paper);
+  border: 2px solid var(--zine-ink);
+  border-top: 6px solid var(--zine-mustard);
+  border-radius: 6px;
+  box-shadow: 5px 5px 0 var(--zine-shadow);
+  padding: 1.2rem 1.35rem 1.25rem;
+  margin: 0 0 2rem;
+}
+
+.pllm-release-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.55rem;
+  margin-bottom: 0.95rem;
+  padding-bottom: 0.6rem;
+  border-bottom: 1.5px dashed var(--zine-border);
+}
+
+.pllm-release-head-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.pllm-release-badge {
+  display: inline-block;
+  font-family: var(--zine-font-mono);
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1.5px solid var(--zine-ink);
+  background-color: var(--zine-red);
+  color: #ffffff;
+}
+
+.pllm-release-heading {
+  font-family: var(--zine-font-display);
+  font-weight: 800;
+  font-size: 1.15rem;
+  line-height: 1.25;
+  color: var(--zine-ink);
+  margin: 0 !important;
+  border: 0 !important;
+  padding: 0 !important;
+}
+
+.pllm-release-note {
+  font-family: var(--zine-font-mono);
+  font-size: 0.72rem;
+  color: var(--zine-muted);
+}
+
+.pllm-release-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 0.85rem;
+}
+
+.pllm-release-item {
+  grid-column: span 2;
+  background-color: var(--zine-cream);
+  border: 1.5px solid var(--zine-ink);
+  border-radius: 5px;
+  padding: 0.85rem 0.95rem;
+  box-shadow: 2px 2px 0 var(--zine-shadow);
+}
+
+.pllm-release-item.wide {
+  grid-column: span 3;
+}
+
+@media (max-width: 860px) {
+  .pllm-release-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .pllm-release-item,
+  .pllm-release-item.wide {
+    grid-column: span 1;
+  }
+}
+
+.pllm-release-tag {
+  font-family: var(--zine-font-mono);
+  font-size: 0.67rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--zine-red);
+  margin-bottom: 0.25rem;
+}
+
+.pllm-release-title {
+  font-family: var(--zine-font-display);
+  font-weight: 800;
+  font-size: 0.96rem;
+  line-height: 1.3;
+  color: var(--zine-ink);
+  margin: 0 0 0.35rem !important;
+}
+
+.pllm-release-desc {
+  font-size: 0.8rem !important;
+  line-height: 1.5 !important;
+  color: var(--zine-ink-2) !important;
+  margin: 0 !important;
+}
+
+.pllm-release-desc a {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 /* 2-column visual overview: throughput bars + compatibility matrix */
 .pllm-bento-grid {
   display: grid;
