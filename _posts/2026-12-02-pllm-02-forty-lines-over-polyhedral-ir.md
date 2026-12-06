@@ -2,7 +2,7 @@
 layout: post
 title: "复盘一次过度设计：删掉 45 万行多面体编译器，换成 40 行最长路"
 title_en: "Deleting 450,000 Lines of Polyhedral C for 40 Lines of Longest-Path: An Over-Engineering Postmortem"
-date: 2026-11-23 03:28:00 +0800
+date: 2026-12-02 14:28:00 +0800
 description: "复盘引进 45.7 万行 ISL 多面体库却只用来算 lag >= 1 的弯路；展示如何将跨步时间线折叠为 8 刻度一致依赖图，以及如何用剖析器定位双卡 All-Reduce 优先级抢占与可分页内存假异步（系统与架构专栏 · 支持 EN / 中文 一键切换）"
 description_en: "Systems programmers have an occupational habit of judging technical depth by the weight of their dependencies (Systems & Architecture · Bilingual EN / 中文)"
 tags: pllm vllm inference-systems

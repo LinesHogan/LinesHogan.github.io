@@ -2,7 +2,7 @@
 layout: post
 title: "解码尾声的带宽账，与 5 行 IEEE 754 保序位变换"
 title_en: "Bandwidth Accounting at the Decode Tail—and a 5-Line IEEE 754 Order-Preserving Bit Trick"
-date: 2026-11-23 03:26:00 +0800
+date: 2026-12-02 14:26:00 +0800
 description: "从 top-p 过滤后平均仅剩 4.83 个幸存词出发降维词表计算；对照 IEEE 754 位图推导单条 uint64 整数比较实现“浮点降序 + 同分下标升序”，并提炼“锁种子逐词对账”与“盯批次最大耗时行”两把排障尺子（系统与架构专栏 · 支持 EN / 中文 一键切换）"
 description_en: "Autoregressive decode ends in a memory-bandwidth bottleneck over the vocabulary matrix, where a few innocent lines of logit rescoring can run slower than lm_head itself (Systems & Architecture · Bilingual EN / 中文)"
 tags: pllm vllm inference-systems

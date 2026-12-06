@@ -2,7 +2,7 @@
 layout: post
 title: "连续批处理的行坐标还原：探针实测 vLLM `attn_metadata` 与图内无同步反解"
 title_en: "Reconstructing Token Coordinates in Flattened Batches: Probing vLLM's `attn_metadata` and Sync-Free On-GPU Parsing"
-date: 2026-11-23 03:21:00 +0800
+date: 2026-12-02 14:21:00 +0800
 description: "示范如何用 5 步最小混批探针与单请求 MSE 对账测清 attn_metadata 的真实语义；从 CSR 行偏移出发推导图内零同步 searchsorted 坐标还原、边界夹紧抽页与 slot_mapping = -1 读写控制，并划分与上游三整数路由的职责边界（系统与架构专栏 · 支持 EN / 中文 一键切换）"
 description_en: "Continuous batching and chunked prefill pack variable-length request slices end to end into a 2D [num_tokens, hidden] tensor—trailed by silent padding rows under static CUDA Graphs (Systems & Architecture · Bilingual EN / 中文)"
 tags: pllm vllm inference-systems
