@@ -2,7 +2,7 @@
 layout: post
 title: "少读 98% 的历史反而慢 5 倍，换上 DeepSeek 又罢工：从显存布局重看自定义注意力"
 title_en: "Why Reading 98% Less History Ran 5x Slower—and Broke on DeepSeek: Rethinking Custom Attention from Memory Layouts"
-date: 2026-12-02 14:22:00 +0800
+date: 2026-11-23 03:22:00 +0800
 description: "示范如何用一页纸 Roofline 除法锁定 7:1 GQA 头部打包失效（附 FullAttentionSpec 吞并 RSWASpec 子类的继承排查），再顺着维度复杂度用矩阵乘法结合律推导出零解压的 DeepSeek MLA 潜空间流式注意力（系统与架构专栏 · 支持 EN / 中文 一键切换）"
 description_en: "Custom attention code written around unfolded [batch, heads, seq, dim] Key and Value tensors hits two walls inside a production serving engine: passing window_size to FlashAttention-2 on... (Systems & Architecture · Bilingual EN / 中文)"
 tags: pllm vllm inference-systems
@@ -32,7 +32,7 @@ related_posts: true
 
 </div>
 
-> **系统与架构专栏（8/12 · 极客拆解 · 跨代际注意力）** · [pLLM 项目主页与文档](/pllm/) · [全站博客分类目录](/blog/) · [GitHub 原文 ↗](https://github.com/LinesHogan/pLLM/blob/main/blog/zh/08-attention-from-gqa-to-mla.md)
+> **系统与架构专栏（8/14 · 极客拆解 · 跨代际注意力）** · [pLLM 项目主页与文档](/pllm/) · [全站博客分类目录](/blog/) · [GitHub 原文 ↗](https://github.com/LinesHogan/pLLM/blob/main/blog/zh/08-attention-from-gqa-to-mla.md)
 
 做长上下文探测、局部/全局交替注意力或者块级稀疏筛选时，研究员在单机脚本里习惯直接伸手去拿 `Key` 和 `Value` 张量，或者给注意力函数传一个 `window_size` 参数。
 
@@ -153,7 +153,7 @@ class WindowProbe(pllm.Workload):
 
 </div>
 
-> **Systems & Architecture (8/12 · Deep Dive · Attention Layouts)** · [pLLM Project & Docs](/pllm/) · [All Blog Categories](/blog/) · [GitHub Source ↗](https://github.com/LinesHogan/pLLM/blob/main/blog/en/08-attention-from-gqa-to-mla.md)
+> **Systems & Architecture (8/14 · Deep Dive · Attention Layouts)** · [pLLM Project & Docs](/pllm/) · [All Blog Categories](/blog/) · [GitHub Source ↗](https://github.com/LinesHogan/pLLM/blob/main/blog/en/08-attention-from-gqa-to-mla.md)
 
 Researchers prototyping long-context probes, alternating local/global windows, or sparse top-$$k$$ attention in standalone scripts are used to reaching directly for `Key` and `Value` tensors—or passing a `window_size` argument to an attention kernel.
 

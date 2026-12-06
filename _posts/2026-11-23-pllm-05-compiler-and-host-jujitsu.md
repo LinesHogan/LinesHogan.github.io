@@ -2,7 +2,7 @@
 layout: post
 title: "从 `assert bs == 1` 到编译态多卡并发：在 `torch.compile` 图里改残差与训快权重"
 title_en: "From `assert bs == 1` to Multi-GPU Compiled Serving: Editing Residuals and Training Fast Weights Inside `torch.compile`"
-date: 2026-12-02 14:25:00 +0800
+date: 2026-11-23 03:25:00 +0800
 description: "一条完整链路打通图内干预与在线快权重训练：借 fused_add_rms_norm 接缝与 data_ptr() 进图、10 行 make_fx 剪掉 61,440 个多余内核、grad → vmap(chunk_size=1) → compile 配 float32 增量破解 99.99% 精度吞没、以及双假图对比自动证明 TP > 1 零通信更新（系统与架构专栏 · 支持 EN / 中文 一键切换）"
 description_en: "Open-source repositories for test-time training (such as In-Place TTT) and activation steering routinely open with assert len(input_ids) == 1—because dropping single-request research hooks... (Systems & Architecture · Bilingual EN / 中文)"
 tags: pllm vllm inference-systems
@@ -32,7 +32,7 @@ related_posts: true
 
 </div>
 
-> **系统与架构专栏（5/12 · 极客拆解 · 编译图与快权重）** · [pLLM 项目主页与文档](/pllm/) · [全站博客分类目录](/blog/) · [GitHub 原文 ↗](https://github.com/LinesHogan/pLLM/blob/main/blog/zh/05-compiler-and-host-jujitsu.md)
+> **系统与架构专栏（5/14 · 极客拆解 · 编译图与快权重）** · [pLLM 项目主页与文档](/pllm/) · [全站博客分类目录](/blog/) · [GitHub 原文 ↗](https://github.com/LinesHogan/pLLM/blob/main/blog/zh/05-compiler-and-host-jujitsu.md)
 
 翻开不少前沿推理期算法——比如把选定层 MLP 的下投影矩阵 `down_proj` 当成在线“快权重（Fast Weights）”、每攒够一段上下文就做一次外积更新的 In-Place TTT，或是逐请求动态加减方向向量的激活引导——它们的官方开源代码在推理入口处往往写着同一行断言：
 
@@ -152,7 +152,7 @@ compiled = torch.compile(eager, fullgraph=True, dynamic=False, options={"triton.
 
 </div>
 
-> **Systems & Architecture (5/12 · Deep Dive · Compiled Fast Weights)** · [pLLM Project & Docs](/pllm/) · [All Blog Categories](/blog/) · [GitHub Source ↗](https://github.com/LinesHogan/pLLM/blob/main/blog/en/05-compiler-and-host-jujitsu.md)
+> **Systems & Architecture (5/14 · Deep Dive · Compiled Fast Weights)** · [pLLM Project & Docs](/pllm/) · [All Blog Categories](/blog/) · [GitHub Source ↗](https://github.com/LinesHogan/pLLM/blob/main/blog/en/05-compiler-and-host-jujitsu.md)
 
 Open almost any research release for inference-time adaptation—whether In-Place Test-Time Training (TTT), which treats selected MLP `down_proj` matrices as online fast weights updated every token chunk, or per-request activation steering—and you will likely find this line near the top of `generate`:
 

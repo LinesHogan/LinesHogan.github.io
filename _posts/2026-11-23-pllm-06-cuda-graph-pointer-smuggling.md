@@ -2,7 +2,7 @@
 layout: post
 title: "图是死的，表是活的：怎么在冻结的 CUDA Graph 里偷渡动态指针？"
 title_en: "Dead Graphs, Live Tables: Smuggling Dynamic Pointers and Autograd Inside Frozen CUDA Graphs"
-date: 2026-12-02 14:24:00 +0800
+date: 2026-11-23 03:24:00 +0800
 description: "借用无绑定描述符表（Bindless Descriptor Table）与空位吸收槽建模静态图动态寻址，展示如何把外部搬家张量的裸指针当成 int64 填表并在 Triton 内还原，以及从“流事件记录器”视角预判预热污染、跨流 GC 与纯函数编译器克隆冲突（系统与架构专栏 · 支持 EN / 中文 一键切换）"
 description_en: "Production serving engines capture decode steps into static CUDA Graphs to eliminate Python/driver launch overhead, freezing every kernel's tensor shapes and raw device addresses at warmup (Systems & Architecture · Bilingual EN / 中文)"
 tags: pllm vllm inference-systems
@@ -32,7 +32,7 @@ related_posts: true
 
 </div>
 
-> **系统与架构专栏（6/12 · 极客拆解 · 静态图寻址）** · [pLLM 项目主页与文档](/pllm/) · [全站博客分类目录](/blog/) · [GitHub 原文 ↗](https://github.com/LinesHogan/pLLM/blob/main/blog/zh/06-cuda-graph-pointer-smuggling.md)
+> **系统与架构专栏（6/14 · 极客拆解 · 静态图寻址）** · [pLLM 项目主页与文档](/pllm/) · [全站博客分类目录](/blog/) · [GitHub 原文 ↗](https://github.com/LinesHogan/pLLM/blob/main/blog/zh/06-cuda-graph-pointer-smuggling.md)
 
 在单卡脚本里调通一段在线学习算法（比如每生成一个词，就拿首尾层隐藏状态算一次损失、反向求导并用 `AdamW` 更新当前请求专属的轻量权重）之后，搬进并发推理引擎遇到的第一个性能悬崖，通常不在 GPU 上，而在 CPU 上。
 
@@ -131,7 +131,7 @@ def _gather_rows(descriptor, rows, output, width: tl.constexpr):
 
 </div>
 
-> **Systems & Architecture (6/12 · Deep Dive · Frozen Graphs)** · [pLLM Project & Docs](/pllm/) · [All Blog Categories](/blog/) · [GitHub Source ↗](https://github.com/LinesHogan/pLLM/blob/main/blog/en/06-cuda-graph-pointer-smuggling.md)
+> **Systems & Architecture (6/14 · Deep Dive · Frozen Graphs)** · [pLLM Project & Docs](/pllm/) · [All Blog Categories](/blog/) · [GitHub Source ↗](https://github.com/LinesHogan/pLLM/blob/main/blog/en/06-cuda-graph-pointer-smuggling.md)
 
 After getting an online learning loop working in a single-request script—say, computing a token-level loss from hidden states, running `autograd` backward, and stepping per-request `AdamW` weights on every decode token—moving it into a concurrent serving engine hits an immediate wall. That first wall isn't on the GPU; it is on the CPU.
 

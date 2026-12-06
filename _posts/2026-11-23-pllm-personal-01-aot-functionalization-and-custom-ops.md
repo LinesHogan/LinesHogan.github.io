@@ -2,7 +2,7 @@
 layout: post
 title: "自定义算子接入 `torch.compile` 后写入失效：从一次排障看 PyTorch AOT 函数化"
 title_en: "Why Custom Op Writes Disappear Under `torch.compile`: Debugging PyTorch AOT Functionalization"
-date: 2026-12-02 14:49:00 +0800
+date: 2026-11-23 15:49:00 +0800
 description: "想在不打断 torch.compile 整图编译的前提下把中间层激活拷进外部显存池，即时模式下写入正常的 [7, 7, 7, 7] 开启编译后不报错却变回全零。从图编译器的单静态赋值（SSA）要求讲起，拆解 auto_functionalized 的“克隆复印件—执行算子—盖回原件”三步曲，定位旁路字典修改被空白克隆覆盖的原因（工程与排障笔记 · 支持 EN / 中文 一键切换）"
 description_en: "Copying hidden states out of a torch.compile(fullgraph=True) model via a side-table custom op works in Eager mode, yet silently returns [0, 0, 0, 0] when compiled. Unpacks AOTAutograd's clone-execute-copyback wrapper to show why bypassing formal tensor parameters wipes your writes. (Engineering & Debugging Notes · Bilingual EN / 中文)"
 tags: pllm pytorch triton debugging

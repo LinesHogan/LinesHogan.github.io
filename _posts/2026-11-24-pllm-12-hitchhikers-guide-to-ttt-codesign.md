@@ -2,7 +2,7 @@
 layout: post
 title: "TTT 漫游指南：参数化记忆算法的硬件协同设计笔记"
 title_en: "The Hitchhiker's Guide to Fast TTT: Co-Designing Parametric Memory with the Machine"
-date: 2026-12-02 14:18:00 +0800
+date: 2026-11-24 18:18:00 +0800
 description: "以一个“让生成贴近历史记忆”的参数化记忆 TTT 为例，在框架无关的前提下分五步同步权衡表达力、训练稳定性与 GPU 带宽（状态几何与分块、lag=1 多版本重叠、隐空间目标与 5 行保序位变换、宿主机大表与步首有界独立传输、静态图与行隔离），并附供研究者与 Coding Agent 在动手前讨论的 6 问协同设计清单（系统与架构专栏 · 支持 EN / 中文 一键切换）"
 description_en: "Many Test-Time Training (TTT) algorithms read cleanly in a single-request script yet slow down by an order of magnitude inside a concurrent serving engine—rarely for lack of hand-written... (Systems & Architecture · Bilingual EN / 中文)"
 tags: pllm vllm inference-systems
@@ -32,7 +32,7 @@ related_posts: true
 
 </div>
 
-> **系统与架构专栏（12/12 · 协同设计 · 算法与系统）** · [pLLM 项目主页与文档](/pllm/) · [全站博客分类目录](/blog/) · [GitHub 原文 ↗](https://github.com/LinesHogan/pLLM/blob/main/blog/zh/12-hitchhikers-guide-to-ttt-codesign.md)
+> **系统与架构专栏（12/14 · 协同设计 · 算法与系统）** · [pLLM 项目主页与文档](/pllm/) · [全站博客分类目录](/blog/) · [GitHub 原文 ↗](https://github.com/LinesHogan/pLLM/blob/main/blog/zh/12-hitchhikers-guide-to-ttt-codesign.md)
 
 做算法研究久了，很容易默认一套心照不宣的分工：我负责把损失函数和更新公式写对，怎么在显卡上跑快是系统团队的麻烦——多少有点像《银河系搭车客指南》里那层“别人的问题力场”，只要给显存布局和带宽配额刷上这层油漆，写公式时大脑就会自动绕着走。直到真要跑一万条长上下文评测、对着进度条枯坐一整个周末，才发现那艘飞船其实就停在自己工位正中央（关于推理期局部先验回潮与“引擎改造税”的讨论，见本系列[第 01 篇](/blog/2026/pllm-01-after-the-bitter-lesson/)）。
 
@@ -328,7 +328,7 @@ print(testing.check(ParametricMemoryTTT(), config,
 
 </div>
 
-> **Systems & Architecture (12/12 · Co-Design · Algorithms & Systems)** · [pLLM Project & Docs](/pllm/) · [All Blog Categories](/blog/) · [GitHub Source ↗](https://github.com/LinesHogan/pLLM/blob/main/blog/en/12-hitchhikers-guide-to-ttt-codesign.md)
+> **Systems & Architecture (12/14 · Co-Design · Algorithms & Systems)** · [pLLM Project & Docs](/pllm/) · [All Blog Categories](/blog/) · [GitHub Source ↗](https://github.com/LinesHogan/pLLM/blob/main/blog/en/12-hitchhikers-guide-to-ttt-codesign.md)
 
 Spend enough time in algorithm research and it is easy to settle into a tacit division of labor: you write down the loss and update rule, and making it run fast on silicon belongs to someone else—much like the Somebody Else's Problem field in _The Hitchhiker's Guide_, which paints memory layouts and bus quotas invisible until you launch a ten-thousand-prompt long-context evaluation, stare at a progress bar all weekend, and realize the ship has been parked in your office the entire time (for the broader economics of inference-time priors and engine forks, see [Essay #01](/blog/2026/pllm-01-after-the-bitter-lesson/)).
 

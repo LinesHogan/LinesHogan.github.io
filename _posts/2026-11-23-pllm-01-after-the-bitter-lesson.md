@@ -2,7 +2,7 @@
 layout: post
 title: "《苦涩的教训》还有后半句：当商业推理退回“脏先验”，真正卡脖子的是引擎试错税"
 title_en: "The Second Half of the Bitter Lesson: Why Commercial Inference Is Returning to Dirty Priors, and Why Engine Forks Break the Economics of Search"
-date: 2026-12-02 14:29:00 +0800
+date: 2026-11-23 03:29:00 +0800
 description: "单晶体管造价企稳与 800:1 算存比把训练与推理拉向相反的经济轨道，促成多元语法查表、跨层索引复用与在线快权重回潮；当编码智能体让局部先验变成可规模化搜索时，无状态引擎征收的“三周拉分支税”成了新瓶颈（系统与架构专栏 · 支持 EN / 中文 一键切换）"
 description_en: "Richard Sutton's Bitter Lesson rests on the premise that hardware cost per unit of computation falls exponentially (Systems & Architecture · Bilingual EN / 中文)"
 tags: pllm vllm inference-systems
@@ -32,7 +32,7 @@ related_posts: true
 
 </div>
 
-> **系统与架构专栏（1/12 · 观点思辨）** · [pLLM 项目主页与文档](/pllm/) · [全站博客分类目录](/blog/) · [GitHub 原文 ↗](https://github.com/LinesHogan/pLLM/blob/main/blog/zh/01-after-the-bitter-lesson.md)
+> **系统与架构专栏（1/14 · 观点思辨）** · [pLLM 项目主页与文档](/pllm/) · [全站博客分类目录](/blog/) · [GitHub 原文 ↗](https://github.com/LinesHogan/pLLM/blob/main/blog/zh/01-after-the-bitter-lesson.md)
 
 过去十年，理查德·萨顿（Richard Sutton）的《苦涩的教训》在深度学习圈子里近乎公理：凡是往模型里塞人类先验和精巧局部结构的做法，长远看都会输给“干净统一的架构加海量算力”。
 
@@ -141,7 +141,7 @@ class ESampLite(pllm.Workload):
 
 </div>
 
-> **Systems & Architecture (1/12 · Position)** · [pLLM Project & Docs](/pllm/) · [All Blog Categories](/blog/) · [GitHub Source ↗](https://github.com/LinesHogan/pLLM/blob/main/blog/en/01-after-the-bitter-lesson.md)
+> **Systems & Architecture (1/14 · Position)** · [pLLM Project & Docs](/pllm/) · [All Blog Categories](/blog/) · [GitHub Source ↗](https://github.com/LinesHogan/pLLM/blob/main/blog/en/01-after-the-bitter-lesson.md)
 
 For most of the past decade, Richard Sutton's _Bitter Lesson_ operated as deep learning's house creed: domain priors and intricate local machinery eventually lose to uniform architectures backed by more compute.
 
