@@ -1,10 +1,10 @@
 ---
 layout: post
-title: "天哪，显存里根本没有矩阵！——用 10 行 `rfft` 重写视频码流预处理，省显存还更准"
-title_en: "Oh My God, There's No Matrix in the VRAM! Rewriting Video Byte-Stream Preprocessing in 10 Lines of `rfft`"
+title: "天哪，显存里根本没有矩阵！——拆开余弦对称性，用 10 行一维 PyTorch 消掉 256 MiB 中间张量"
+title_en: "Oh My God, There's No Matrix in the VRAM! Unpacking Cosine Symmetry to Eliminate a 256 MiB Tensor in 10 Lines of 1D PyTorch"
 date: 2026-12-04 23:16:00 +0800
-description: "显式物化 (H, N) 余弦矩阵不仅多占数百 MiB 显存，还会把 FP32 尾数耗在记录整圈数上；从单位圆视角拆解 2N 镜像 rfft、半步相移与高频折返，删掉二维矩阵后显存压缩 565×，精度反而提升 2,000×–6,490×（系统与架构专栏 · 支持 EN / 中文 一键切换）"
-description_en: 'Translating a mathematical definition straight into a matrix multiply is a common "definition-as-algorithm" trap (Systems & Architecture · Bilingual EN / 中文)'
+description: "定义式广播 (H, N) 余弦矩阵不仅多占数百 MiB 临时显存，还会把 FP32 尾数耗在记录整圈数上；顺着 j + 0.5 拆解 2N 镜像对称、和角公式相移与半整数折返，用 10 行一维 rfft 消掉二维矩阵后显存压缩 565×，精度反而提升 2,000×–6,490×（系统与架构专栏 · 支持 EN / 中文 一键切换）"
+description_en: "Many vision-language models decode compressed video bitstreams into RGB frames before slicing them back into patches, even though deterministic decompression introduces zero new information (Systems & Architecture · Bilingual EN / 中文)"
 tags: pllm vllm inference-systems
 categories: systems
 blog_track: systems
@@ -19,7 +19,7 @@ pllm_badge_en: "Deep Dive · FFT & Precision"
 related_posts: true
 ---
 
-<div class="zine-dispatch" data-title-zh="天哪，显存里根本没有矩阵！——用 10 行 `rfft` 重写视频码流预处理，省显存还更准" data-title-en="Oh My God, There's No Matrix in the VRAM! Rewriting Video Byte-Stream Preprocessing in 10 Lines of `rfft`" data-desc-zh="显式物化 (H, N) 余弦矩阵不仅多占数百 MiB 显存，还会把 FP32 尾数耗在记录整圈数上；从单位圆视角拆解 2N 镜像 rfft、半步相移与高频折返，删掉二维矩阵后显存压缩 565×，精度反而提升 2,000×–6,490×（系统与架构专栏 · 支持 EN / 中文 一键切换）" data-desc-en="Translating a mathematical definition straight into a matrix multiply is a common &quot;definition-as-algorithm&quot; trap (Systems &amp; Architecture · Bilingual EN / 中文)">
+<div class="zine-dispatch" data-title-zh="天哪，显存里根本没有矩阵！——拆开余弦对称性，用 10 行一维 PyTorch 消掉 256 MiB 中间张量" data-title-en="Oh My God, There's No Matrix in the VRAM! Unpacking Cosine Symmetry to Eliminate a 256 MiB Tensor in 10 Lines of 1D PyTorch" data-desc-zh="定义式广播 (H, N) 余弦矩阵不仅多占数百 MiB 临时显存，还会把 FP32 尾数耗在记录整圈数上；顺着 j + 0.5 拆解 2N 镜像对称、和角公式相移与半整数折返，用 10 行一维 rfft 消掉二维矩阵后显存压缩 565×，精度反而提升 2,000×–6,490×（系统与架构专栏 · 支持 EN / 中文 一键切换）" data-desc-en="Many vision-language models decode compressed video bitstreams into RGB frames before slicing them back into patches, even though deterministic decompression introduces zero new information (Systems &amp; Architecture · Bilingual EN / 中文)">
   <a class="zine-pill-link" data-i18n-zh="pLLM 项目主页与文档 →" data-i18n-en="pLLM Project &amp; Docs →" href="/pllm/">pLLM 项目主页与文档 →</a>
   <a class="zine-pill-link" data-i18n-zh="全部博客分类索引 →" data-i18n-en="Blog Categories →" href="/blog/">Blog Categories →</a>
 </div>
@@ -28,13 +28,27 @@ related_posts: true
 
 <div class="zine-tldr" markdown="1">
 
-**TL;DR：** 把数学定义直接写成矩阵乘，是深度学习工程里常见的“拿定义当算法”陷阱。在视频码流预处理里显式物化 $$(H, N)$$ 余弦矩阵，不只多占几百 MiB 显存，还会把 FP32 的 23 位尾数大量耗在记录整圈数上，让最大误差升到 $$10^{-1}$$。利用余弦基在单位圆上的偶对称和折返规律，可以把这张二维矩阵删掉。换成 10 行一维 `rfft` 后，显存压缩 565 倍，精度反而提高三个数量级。
+**TL;DR：** 现在不少视频多模态模型习惯先把压缩码流解码成 RGB 图像再切块喂给模型，但这趟确定性解压并没有带来任何新信息；直接把码流块特征投影进隐藏层才是更顺理成章的硬件协同路线。而在用 PyTorch 写这类投影算子时，顺手把公式逐字广播成“定义式实现”（铺出一张 $$(H, N)$$ 余弦矩阵再做矩阵乘），不只占掉几百 MiB 临时显存，还会把 `float32` 的高位尾数耗在记录整周期圈数上，使误差升到 $$10^{-1}$$。其实不必手写底层 CUDA / Triton 核——顺着公式里的 `j + 0.5` 把余弦波自身的镜面对称性与周期折返拆开，就能用 10 行原生一维 PyTorch 重组整套计算：二维矩阵直接消失，显存压缩 565 倍，精度反升三个数量级。
 
 </div>
 
 > **系统与架构专栏（14/14 · 极客拆解 · 频域与精度）** · [pLLM 项目主页与文档](/pllm/) · [全站博客分类目录](/blog/) · [GitHub 原文 ↗](https://github.com/LinesHogan/pLLM/blob/main/blog/zh/14-no-matrix-in-the-vram-rfft.md)
 
-在视频码流原生模型（Video Byte-Stream Native Model）里，前端会直接从压缩码流中提取四张 $$G \times G$$ 的块统计图：量化参数 `qp`、预测残差能量 `residual_energy`、运动幅值 `motion_magnitude` 和纹理分割 `segmentation`。它们拼成一条长度为 $$N = 4 G^2$$ 的实信号 $$x$$，再经由固定 Type-II 余弦基投影到模型的隐藏维度 $$H$$：
+现在许多做视频理解的多模态模型（VLM），处理视频的第一步想起来其实有点抽象：明明手里拿到的是已经提取好运动矢量与残差结构的 H.264 / HEVC 压缩码流，却非要先调解码器把它还原成一帧帧未压缩的 RGB 像素图，再把体积放大了几十倍的 RGB 像素重新切成小块喂进神经网络。
+
+从信息论的角度看，把压缩码流确定性地解压成 RGB 图像，**原则上并没有引入任何新信息**——画面哪里在动、哪里纹理复杂、哪里预测残差大，原本就写在码流的宏块元数据里。既然信息本来就在码流里，为什么不跳过 RGB，直接让模型在码流上做理解？
+
+出于这个想法，我们在 pLLM 里写了一个教学性质的参考实现（`VideoWorkload`），用来演示怎样构建与硬件解码器（如 NVDEC）协同设计的原生视频码流模型。虽然它本身是一个精简示例，但它展示的输入范式对一整类原生视频理解模型都是通用的：**从码流里取出分辨率可变的块级特征图，把它压缩投射成一个固定长度 $$H$$ 的向量，再注入神经网络的隐藏层交给后续层做推理。** 因此，这一步前端投射怎么写得既省显存又算得准，值得单独拎出来拆解一次。
+
+---
+
+## 零、当需求交给 Codex：四行定义式代码的两个隐患
+
+在 `VideoWorkload` 里，前端从每一帧码流中直接读取四张 $$G \times G$$ 的宏块统计图：量化参数 `qp`（局部压缩粒度）、预测残差能量 `residual_energy`、运动幅值 `motion_magnitude` 和纹理分割掩码 `segmentation`。把这四张图展平拼接后，就得到一条长度为 $$N = 4 G^2$$ 的一维实数数组 `signal`，其中 `signal[j]`（$$j = 0, 1, \dots, N-1$$）对应第 `j` 个宏块条目的特征值。
+
+这里随即遇到一个维度对齐问题：视频分辨率一变，网格大小 $$G$$ 就会变化（例如从 $$8 \times 8$$ 变成 $$64 \times 64$$，$$N$$ 从 $$256$$ 变成 $$16{,}384$$），而大模型的隐藏层宽度 $$H$$（例如 `4096`）是固定的，无法用固定形状的 `nn.Linear(N, H)` 接入长度可变的输入。经典解法是用一组无需训练参数的离散余弦基（即 JPEG 与视频编码器同款的 DCT-II），提取 `signal` 从全局低频轮廓（$$k = 1$$）到局部高频细节（$$k = H$$）的 $$H$$ 个频率分量。
+
+如果你把这个目标直接告诉 Codex，就会发现它又降智了，竟然照着教科书公式逐字广播出了下面这四行代码：
 
 ```python
 positions = torch.arange(n, dtype=torch.float32, device=device) + 0.5
@@ -43,100 +57,126 @@ basis = torch.cos((pi / n) * frequencies[:, None] * positions[None, :])
 delta = gain * torch.tanh((basis @ signal) / n**0.5)
 ```
 
-这四行代码照着定义写，干净直白。然而很遗憾，把网格放大到 $$G = 64$$（$$N = 16,384$$）、隐藏维度设为 $$H = 4,096$$ 后，这两项指标都不太好看：
+（式末除以 $$\sqrt{N}$$ 用来统一不同分辨率下的数值尺度，再经 `tanh` 将单步更新幅度约束在 $$(-1, 1)$$；至于第一行为什么加了 `+ 0.5`，第一节拆公式时会看到它的作用。）
 
-1. 单步临时显存达到 **`256.0 MiB`**（$$H = 8,192$$ 时升至 `512.0 MiB`）。
-2. 与 `float64` 真值比对，这段按定义写出的 FP32 代码，最大绝对误差高达 **`0.146`**。
+在 $$N = 16$$ 的小规模单测里，这四行代码能正常跑通。然而很遗憾，一旦把网格放到实际分辨率 $$G = 64$$（$$N = 16{,}384$$）、隐藏维度设为 $$H = 4{,}096$$，马上就会暴露出显存和精度两方面的问题：
 
-把这四行换成 10 行基于 `torch.fft.rfft` 的一维计算，再打开显存 Profiler 对比两者的真实面积：
+1. 单步临时显存占用 **`256.0 MiB`**（$$H = 8{,}192$$ 时升至 `512.0 MiB`），全部花在实例化那张 $$(H, N)$$ 的二维 `basis` 矩阵上；
+2. 与 `float64` 双精度基准比对，这段 `float32` 定义式代码的最大绝对误差达到 **`0.146`**。
 
-![256 MiB 稠密余弦矩阵与 0.453 MiB rFFT 一维缓冲的真实面积对比](/assets/img/pllm/blog/assets/14-no-matrix-fig0.svg){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
+看到 `256 MiB` 的中间矩阵，常见的反应是下沉去写几百行自定义 Triton 或 CUDA 内核做在线算子融合。但 `basis` 并不是 $$H \times N$$ 个彼此独立的随机权重，而是由同一个余弦表达式生成的规则网格——直接利用余弦波自身的对称性与周期性，用 10 行基于 `torch.fft.rfft` 的原生一维 PyTorch 就能替代整套计算：无需编写任何自定义 C++ / Triton，相对 `float64` 的最大误差从 `0.146` 降至 `5.14 × 10⁻⁵`（精度提升 **2,837 倍**），临时工作显存也从 `256.0 MiB` 的二维矩阵收敛为四条总计仅 `0.453 MiB` 的一维向量（压缩 **565 倍**），整张 $$(H, N)$$ 余弦矩阵自始至终没有在显存里存在过。
 
-结果有点反直觉。输出相对 `float64` 真值的误差从 `0.146` 降到了 `5.14 × 10⁻⁵`（精度提高 **2,837 倍**）。与此同时，显存里那块 `256.0 MiB` 的红色区域消失了，只剩右侧 `0.453 MiB` 的小绿点——整张 $$(H, N)$$ 余弦矩阵根本没有在显存里出现过。
+![256 MiB 二维余弦矩阵与 0.453 MiB 四条一维向量的真实面积对比](/assets/img/pllm/blog/assets/14-no-matrix-fig0.svg){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
 
-看着车在路上照常跑，低头一看驾驶座却是空的，那一刻倒是容易想起《看门狗 2》里旧金山路人那句吐槽：_“Oh my god, there’s no driver in the car!”_
+看着车在路上照常跑，转头一看驾驶座却是空的，那一刻很容易想起《看门狗 2》里旧金山路人那句吐槽：_“Oh my god, there’s no driver in the car!”_
 
-要搞清楚两个问题——矩阵是怎么消失的，以及删掉它之后精度为什么反而更高——我们不必堆砌三角恒等式。下面借用 3Blue1Brown 的单位圆视角，每次只走一小步，从最普通的 1D 波形开始拆解。
-
----
-
-## 一、从 1D 波形到单位圆：为什么 `rfft` 只算一半
-
-一切要从 `rfft` 本身说起：它到底在算什么，又为什么比普通 `fft` 少算一半？
-
-### 1.1 把 1D 波形绕在圆上，用质心抓出频率
-
-看下面这段短动图。画布一开始只有一条普通的实数曲线 $$x[j] \in \mathbb{R}$$（内部藏着一个 2 周期的余弦分量）。按 3Blue1Brown 的经典思路，我们把这条波形按频率 $$k$$ 绕在复平面单位圆上，每个采样点的高度决定它到圆心的距离，再求整圈的几何重心（COM），这就是复数频谱 $$X[k]$$：
-
-![1D 实信号绕在复平面单位圆上求质心，扫频至 k=2.00 时波峰对齐触发绿色共振](/assets/img/pllm/blog/assets/14-rfft-1-wind.gif){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
-
-频率不匹配时（例如 $$k = 1$$），质量均匀散在圆心四周，质心停在原点附近。慢慢调大 $$k$$ 到 **`2.00`**，波峰全部对齐到同一侧，质心向量明显偏离原点并标绿——频率分量被检出了。
-
-### 1.2 正转 `+k` 与反转 `-k` 只是上下翻折
-
-既然实数波形已经绕上了圆，现在对比两种绕法：左边顺时针绕 `+k`，右边逆时针绕 `-k`：
-
-![同一实信号沿 +k 顺时针与 -k 逆时针绕圆，两张图形沿实轴上下镜像，实部相同且虚部取反](/assets/img/pllm/blog/assets/14-rfft-2-mirror.gif){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
-
-因为所有采样高度 $$x[j]$$ 都是实数，反转方向等价于把整张图沿实轴 `Re` 上下翻折：**绿色实部 `Re` 完全相同，红色虚部 `Im` 恰好取反**。下半频谱 $$X[M - k]$$ 只是上半频谱的共轭复数 $$\overline{X[k]}$$，没有任何新信息，所以 `torch.fft.rfft` 直接省略后半段，只输出前 $$M/2 + 1$$ 个频点。
-
-不过到这里，我们手里拿到的还是带实部 `Re` 和虚部 `Im` 的复数 DFT。而视频预处理需要的是纯实数的 Type-II 余弦变换，还带着一个半整数偏移 $$(j + 0.5)$$：
-
-$$C[k] = \sum_{j=0}^{N-1} x[j]\, \cos\!\left(\frac{\pi k (j + 0.5)}{N}\right)$$
-
-怎么把讨厌的虚部 `Im` 干净清零，同时把 $$(j + 0.5)$$ 也变出来？这正是第二节要做的事。
+老实说，我自己并没有选修过《信号与系统》，第一次看到这套 `rfft` 实现能用 10 行一维代码把整张二维矩阵消掉、顺带还把浮点精度抬高三个数量级时，确实觉得它设计得很巧。所以下面不预设任何信号处理背景，我们试着从头把这套实现背后的道理一步步推演学习一遍，希望能给同样没学过这门课的读者带来一点改写定义式 PyTorch 代码的启发。
 
 ---
 
-## 二、拼上镜像再转正半步：用 `rfft` 变出精确 DCT-II
+## 一、先看懂原式：为什么余弦里非要写 $$\frac{\pi}{N}$$ 和 `j + 0.5`？
 
-想让绕圆后的虚部归零，最自然的念头是配对抵消：把 $$x$$ 和翻转后的 `x.flip(0)` 拼成长度 $$2N$$ 的对称序列 `[x, flip(x)]`，给下半圆的每个点在上面配一个镜像搭档。
+把 `basis @ signal` 的第 $$k$$ 行单独写出来，它算的是输入数组 $$x$$ 与第 $$k$$ 条余弦波的乘加总和：
 
-### 2.1 只拼镜像还不够：对称轴歪了半步
+$$C[k] = \sum_{j=0}^{N-1} x[j]\, \cos\!\left(\frac{\pi k (j + 0.5)}{N}\right), \qquad k = 1, \dots, H$$
 
-然而直接把 `[x, flip(x)]` 丢进 `rfft`，虚部其实**并没有**归零。看下面这段动图里右侧的 `Im` 柱子：
+### 1.1 单行求和在做什么：挑出变化快慢一致的波形
 
-![先只有蓝点 x0..x3 时 Im=-0.73，补上橙色镜像 flip(x) 后圆周对称但对称轴倾斜 +pi/2N，Im 仍不为 0](/assets/img/pllm/blog/assets/14-dct-1-tilt.gif){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
+拿一条频率为 $$k$$ 的余弦波与数组逐点相乘再求和，作用是筛选出数组里变化快慢一致的分量。以一条包含 2 个起伏周期的 12 点序列 `x[0..11]` 为例：如果拿只起伏 1 个周期的余弦波（`k = 1`）逐点去乘，前半段乘积与后半段乘积正负对称，加起来恰为 **`0.00`**；如果换用同样起伏 2 个周期的余弦波（`k = 2`），波峰乘正值、波谷乘负值（负负得正），每一项都同号累加，总和达到 **`+6.00`**。如果把 $$k = 1 \dots H$$ 的每一行都当成独立内积分别去算，总乘加次数达到 $$H \times N$$（`67M` 次），做向量化广播时就会铺出那张 `256 MiB` 的二维矩阵。
 
-只有蓝点 `x0..x3` 时，质量全挤在下半圆，`Im` 高达 `-0.73`。把橙色镜像 `x'0..x'3` 补到上半圆后，整张圆确实对称了，但右侧 `Im` 仍留着 `+0.10`。看那条金色虚线就能发现原因：`x0` 落在 $$0^\circ$$，它的镜像搭档 `x'0` 却落在 $$+45^\circ$$（$$\frac{2\pi}{2N}$$），整条对称轴比水平实轴偏了半个采样步长 $$+\frac{\pi}{2N}$$。
+![逐点相乘求和对比：异频 k=1 正负乘积抵消归零，同频 k=2 乘积全为正值累加](/assets/img/pllm/blog/assets/14-rfft-0-dot.gif){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
 
-### 2.2 顺时针转正 $$-\frac{\pi}{2N}$$，恰好送出 $$(j + 0.5)$$
+### 1.2 为什么要加 `0.5`：把有限长的数组拼成平滑的 `2N` 周期序列
 
-看到这条歪了 $$+\frac{\pi}{2N}$$ 的虚线，解法就摆在眼前：在复平面里乘一次 $$e^{-i\phi_k}$$（其中 $$\phi_k = \frac{\pi k}{2N}$$），把整张圆顺时针转平。看转平那一瞬发生了什么：
+要消掉二维矩阵，先看清余弦括号里的两处关键细节：为什么基础步长是半圈 $$\frac{\pi}{N}$$（$$k = 1$$ 时走完 $$N$$ 个点只转半个周期）而不是整圈 $$\frac{2\pi}{N}$$，采样位置又为什么要写成 **`j + 0.5`** 而不是整数 `j`？
 
-![整张圆顺时针旋转 -pi/2N 对齐绿色实轴，上下配对虚部抵消归零，各点恰好落在半整数偏移位置得到精确 DCT-II](/assets/img/pllm/blog/assets/14-dct-2-snap.gif){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
+这来自有限长序列在边界处的拼接方式。假设有 4 个相邻宏块，数值从左往右平滑递增（`x0 < x1 < x2 < x3`）。如果直接把这段数组按原顺序首尾相接重复成 `[x0, x1, x2, x3, x0, x1, x2, x3]`，第一段末尾最大的 `x3` 下一步就会直接跌回最小的 `x0`，在拼接处人为制造出一道原本不存在的陡峭跳变。
 
-对称轴贴合到绿色水平实轴时，每个蓝点恰好落在 $$-\frac{\pi k (j + 0.5)}{N}$$，每个橙点落在 $$+\frac{\pi k (j + 0.5)}{N}$$。公式里看着别扭的 $$(j + 0.5)$$ 半整数偏移，正是把歪掉的对称轴转正半步的结果。四条绿色竖虚线把上下配对连在一起，虚部两两抵消（`Im` 变为 `0.000`），水平实部叠加翻倍，除以 2 就是精确的 $$C[k]$$：
+要消除这道边界跳变，自然的做法是把第 `j` 个宏块看作占据区间 `[j, j+1]` 的小格子，把采样点放在**格子正中心 `j + 0.5`**（即 `0.5, 1.5, 2.5, 3.5`），再沿着右边界 $$N = 4$$ 像照镜子一样对称翻折过去，拼成长度为 $$2N = 8$$ 的镜像序列 $$u = [x_0, x_1, x_2, x_3, x_3, x_2, x_1, x_0]$$（也就是 `[x, flip(x)]`）。算一下相邻两点的距离就能看出 `+ 0.5` 的巧处：`3.5` 离边界 `4.0` 差半格，翻折后的点落在 `4.5`，跨过边界的步长正好还是 `1.0`；到 `2N = 8.0` 接回下一轮的 `0.5`（即 `8.5`）时，步长同样是 `1.0`。这样不仅整圈采样点间距均匀、没有边界跳变，原本在 `[0, N]` 上只走半个周期的余弦波，在 `[0, 2N]` 上也刚好走完 **1 个完整的整周期**（$$\frac{\pi}{N} = \frac{2\pi}{2N}$$）。
 
-$$C[k] = \frac{1}{2}\left(\operatorname{Re}(X[k])\cos\frac{\pi k}{2N} + \operatorname{Im}(X[k])\sin\frac{\pi k}{2N}\right)$$
+![周期直接重复在边界产生阶跃跳变，以单元中心 j+0.5 沿边界对称翻折则形成步长均匀为 1 的平滑 2N 周期序列](/assets/img/pllm/blog/assets/14-dct-0-origin.svg){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
 
-这里有一个容易忽略的副产品：因为 `rfft` 只输出 $$k \in [0, N]$$，所以显式传给 `cos` 和 `sin` 的旋转角 $$\phi_k = \frac{\pi k}{2N}$$ **永远落在第一象限 $$[0, \frac{\pi}{2}]$$ 内**。第四节我们会回来用这个事实解释精度暴涨。
+因为镜像后半段 $$u[2N - 1 - j] = x[j]$$ 在对称位置上的余弦值与前半段相等，原式在 $$N$$ 个点上的半周期求和，就等价于镜像序列 $$u = [x, \operatorname{flip}(x)]$$ 在 $$2N$$ 个点上整周期求和的一半：
 
-但在此之前，还有一个更紧迫的问题：目前我们只拿到了 $$k \in [0, N]$$ 的系数。如果网格较小（例如 $$G = 8 \Rightarrow N = 256$$），而模型隐藏宽度 $$H = 4096$$，超过 $$N$$ 的那几千个高频分量怎么算？难道要零填充到 $$2H$$ 再跑一次大 FFT？
+$$C[k] = \frac{1}{2} \sum_{m=0}^{2N-1} u[m]\, \cos\!\left(\frac{2\pi k (m + 0.5)}{2N}\right)$$
+
+你可能会问：既然只是为了凑够 $$2N$$ 的长度，一定要把后半段倒过来写成 `[x, flip(x)]` 吗？直接按原顺序复制一遍拼成 `[x, x]` 代进上面的 $$2N$$ 求和式行不行？
+
+拿 $$N = 4$$、最低频 $$k = 1$$（8 个点绕圆走完一整圈 $$360^\circ$$）试一下就清楚了：如果按原顺序排成 `[x0, x1, x2, x3, x0, x1, x2, x3]`，第 0 号位的 `x0` 和第 4 号位的第二个 `x0` 刚好隔了半圈（$$180^\circ$$）。圆周上隔半圈的两个角余弦值一正一负，两份 `x0` 乘完相加直接抵消成 `0`；其余每对点也是如此，结果 $$k = 1, 3, 5 \dots$$ 所有奇数频率全被抵消成了 `0.00`。只有把后半段倒序翻折成 `[x, flip(x)]`，配对点才会落在上下对称的位置上，让余弦值同号相加。
+
+![同向重复 x,x 在奇数频率下使两份相同样本相隔 180 度导致正负抵消归零](/assets/img/pllm/blog/assets/14-dct-1-repeat.gif){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
 
 ---
 
-## 三、当 $$H > N$$：半整数采样点上的高频折返
+## 二、把二维矩阵压成一维：从和角公式自然走到 `rfft`
 
-不需要零填充。因为采样点钉死在半整数 `0.5, 1.5, ..., N - 0.5` 上，超过 $$N$$ 的高频余弦波在离散点上会严格折回 `[0, N]` 区间。下面以 $$N = 6$$、基波 $$k = 2$$ 为例，分两段验证 `[0, 4N]` 的完整规律。
+经过第一节的镜像延拓，原本只走半个周期的求和，已经化成了长度 $$2N$$ 上的标准整周期余弦求和。表面上看序列长度翻了一倍，但这一步变形恰好暴露出了一个关键的优化机会：**只要把括号里绑在一起的下标 $$m$$ 和常数偏移 $$0.5$$ 拆开，整张二维矩阵就能退化成现成的一维快速变换，工作缓冲也随之直接降到一维。**
 
-### 3.1 第一折：跨过 $$N$$ 变成反号镜像
+### 2.1 把 `0.5` 拆出求和号：复数是自己冒出来的
 
-先看 `[0, 2N]` 这一段。动画从基准波 `k = 2`（`+C[2]`）出发，把频率拉过 $$N = 6$$ 直到 `k = 2N - 2 = 10`：
+把余弦括号里的角度拆成两项相加：$$\frac{2\pi k (m + 0.5)}{2N} = \theta_m + \phi_k$$，其中 $$\theta_m = \frac{2\pi k m}{2N}$$ 随求和下标 $$m$$ 变化，而半步角 $$\phi_k = \frac{\pi k}{2N}$$ 只跟频率 $$k$$ 有关、跟 $$m$$ 无关。套用中学的和角公式 $$\cos(\theta_m + \phi_k) = \cos\theta_m\cos\phi_k - \sin\theta_m\sin\phi_k$$，就能把 $$\phi_k$$ 提到求和号外面：
 
-![从基波 k=2 出发扫频至 2N-2=10，6 个半整数采样点整体反号并精确落在红色虚线 -C2 上](/assets/img/pllm/blog/assets/14-fold-1-first.gif){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
+$$C[k] = \frac{1}{2}\Bigg[\cos\phi_k \underbrace{\sum_{m=0}^{2N-1} u[m]\cos\frac{2\pi k m}{2N}}_{\operatorname{Re}(X[k])} + \sin\phi_k \underbrace{\left(-\sum_{m=0}^{2N-1} u[m]\sin\frac{2\pi k m}{2N}\right)}_{\operatorname{Im}(X[k])}\Bigg]$$
 
-停在 `k = 10` 时，尽管青色连续波振荡得很密，6 颗金色采样点却与淡灰色基准波 `+C[2]` 上下完全反号，精确落在红色虚线 `-C[2]` 上。底部标尺由此解锁了红色区间 `[N, 2N]`（符号 `−`），一条红弧把 `10` 折回 `2`。
+盯着大括号里剩下的这两项求和看一眼——**诶，一边是乘 $$\cos\theta_m$$ 求和，一边是乘 $$-\sin\theta_m$$ 求和，把它们配成一对 `(Re, Im)`，这不就是一个复数吗？**
 
-### 3.2 第二折：跨过 $$2N$$ 再翻一次号，构成四段周期
+更准确地说，$$X[k] = \operatorname{Re}(X[k]) + i\,\operatorname{Im}(X[k])$$ 恰为序列 $$u$$ 的 $$2N$$ 点离散傅里叶变换（DFT）。我们并没有刻意引入复数，纯粹是为了把 `0.5` 从下标 `m` 里拆出来，和角公式自己把复数的实部和虚部一块儿推到了眼前。
 
-如果继续把频率推过 $$2N = 12$$，进入 `[2N, 4N]` 呢？看下面这段动图从 `k = 2N + 2 = 14` 扫到 `k = 4N - 2 = 22`：
+### 2.2 为什么凑成复数之后，不用建矩阵就能一次算完所有频率？
 
-![从 k=14 扫频至 k=22，加 2N 翻转一次符号，在 3N 到 4N 区间两次反号抵消回到 +C2，完成四段周期](/assets/img/pllm/blog/assets/14-fold-2-period.gif){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
+把每一项 $$\big(u[m]\cos\theta_m,\,-u[m]\sin\theta_m\big)$$ 看作单位圆上长度为 $$u[m]$$、角度为 $$-\theta_m$$ 的二维向量，$$X[k]$$ 就是把这 $$2N$$ 个二维向量加起来的总和：当绕圆圈数与信号周期不匹配（如 2 周期信号取 `k = 1` 只绕一圈）时，两处波峰朝相反方向抵消为零；当圈数与信号周期一致（`k = 2` 绕两圈）时，两处波峰朝同一侧叠加，实部恰为 `+6.00`。（顺便说明一句，角度取顺时针 $$-\theta_m$$ 还是逆时针 $$+\theta_m$$ 只是符号约定：因为 $$\cos(-\theta)=\cos\theta$$，实部不变，PyTorch 的标准 FFT 采用 $$-\theta_m$$ 约定，刚好对应上式虚部里的负号。）
 
-原因一行算术就能验清：频率增加 $$2N$$ 后，每个半整数点的角度多出 $$\frac{\pi}{N} \cdot 2N \cdot (j + 0.5) = 2\pi j + \pi$$，去掉整圈 $$2\pi j$$ 刚好反相半圈 $$\pi$$。所以 `k = 14` 仍落在红色 `-C[2]` 上；到了 `k = 22`，跨过 $$2N$$ 翻一次号，周期内跨过 $$N$$ 折回再翻一次号，两次反号抵消，6 颗金点重新回到绿色 `+C[2]`。底部标尺由此拼出完整的四段周期：`+`、`−`、`−`、`+`。
+![单位圆上的二维向量求和：失配频率 k=1 波峰反向抵消为 0，匹配频率 k=2 波峰同向叠加为 +6.00](/assets/img/pllm/blog/assets/14-rfft-1-wind.gif){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
 
-把前三节的几何步骤写下来，就是下面 10 行一维 PyTorch 代码。全程形状静态，没有二维矩阵，可以直接录进 CUDA Graph：
+把实部 `Re` 和虚部 `Im` 合成二维复数算，带来了两个直接的工程收益：
+
+1. **只用一维缓冲就能在 $$O(N \log N)$$ 内算完所有频率**：如果只保留一维实数 $$\sum u[m]\cos\theta_m$$，不同频率之间没法借用中间结果；但凑成二维复数 `(Re, Im)` 后，想把一段已经加好的局部和整体旋转一个角度，只需做一次复数乘法，不用回头重扫输入数组。快速傅里叶变换（FFT）正是靠这个性质，把偶数位和奇数位的局部和按二叉树逐层合并，完全不需要实例化二维矩阵，就能在一维缓冲里一次算出全部频率。
+2. **`rfft` 还能再省掉后半程计算**：因为输入 $$u[m]$$ 全是实数，在总长 $$M = 2N$$ 的频率数组里，后半程的第 $$M - k$$ 项（比如 $$M = 8$$ 时的 `k = 7`，每步顺时针转 `7/8` 圈，停下的位置和逆时针转 `1/8` 圈完全对称）跟前半程的第 $$k$$ 项相比，永远是**实部 `Re` 相等、虚部 `Im` 反号**。既然算完前一半，后一半没有半个新数字，PyTorch 的实数接口 `torch.fft.rfft(u)` 就直接省掉后半程，输入长度 $$2N$$ 时只返回长度为 $$N + 1$$ 的一维复数向量 `X[0 .. N]`。
+
+![实数序列在 M=8 下的对称性：频点 M-k 与频点 k 实部相等、虚部反号，rfft 只需计算前一半频点](/assets/img/pllm/blog/assets/14-rfft-2-mirror.gif){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
+
+### 2.3 把拆出来的半步角乘回去：为什么不能只取 `.real`？
+
+拿到 `X = torch.fft.rfft(u)` 之后，很容易产生一个念头：**既然复数的实部本来就是余弦求和，直接写 `0.5 * X.real` 取实部不就完事了吗，为什么还要管虚部？**
+
+原因就在于 `rfft` 只按整数下标 `m = 0, 1, ..., 2N - 1` 计算角度，还没把我们在 2.1 节拆出去的那半步角 $$\phi_k = \frac{\pi k}{2N}$$ 算进去。拿 4 点递增序列的 $$k = 1$$ 分量核对一下数值：未乘 $$\phi_k$$ 之前，单看 `0.5 * X.real` 只有 `+0.93`，比真实值 `C[1] = +1.01` 少了一截，差的那部分分量正留在虚部 `0.5 * X.imag`（`+0.39`）里。如果提前取 `.real` 把虚部扔了，就没法做角度平移；按 2.1 节推出来的式子执行 `0.5 * (X.real * cos(φ_k) + X.imag * sin(φ_k))` 把半步旋转补上，虚部里的分量合回实轴，得到的就恰为 $$C[0 \dots N]$$。同时因为 $$k \le N$$，这里的 $$\phi_k = \frac{\pi k}{2N}$$ 最大不超过 $$90^\circ$$，始终落在第一象限 $$[0, \frac{\pi}{2}]$$ 内。
+
+![对 rfft 输出补上 -pi*k/2N 半步相位旋转，将整数下标对齐回 j+0.5 中心并恢复完整 C1 幅值](/assets/img/pllm/blog/assets/14-dct-2-snap.gif){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
+
+---
+
+## 三、当隐藏层比输入还宽（$$H > N$$）：超出 $$N$$ 的行去哪拿？
+
+顺着第二节算到这里，我们手里拿到的是长度为 $$N + 1$$ 的一维向量 `C[0 .. N]`。当视频块网格较密（例如 $$G = 64$$，$$N = 16{,}384 \ge H = 4{,}096$$）时，直接从 `C` 里取前 $$H$$ 项就够了；**但如果输入视频分辨率较低（例如 $$G = 8$$ 时 $$N$$ 只有 $$256$$），而大模型隐藏层宽度依然是 $$H = 4{,}096$$，手里的 `C[0 .. 256]` 根本不够长，还缺 $$k = 257 \dots 4{,}096$$ 这三千多项。**
+
+遇到长度不够，最容易想到的办法是调用 `rfft(u, n=2*H)` 把输入末尾补零拉长，凑出 $$H + 1$$ 个频点。但代回原公式核对就会发现补零行不通：补零会把余弦分母里的 $$N$$ 一并改成 $$H$$，算出来的是 `[0, N]` 之间的加密插值，而不是原公式固定分母 $$N$$ 下 $$k > N$$ 的高频项。
+
+那不补零的话，多出来的三千多项怎么算？把 $$k > N$$ 代回半整数采样点 `j + 0.5` 就会发现，其实一项都不用新算——它们全都能折返到已经算好的 `C[0 .. N]` 上查表取得。
+
+### 3.1 先解决 $$N < k \le 2N$$：快波和慢波在半整数点上其实取一样的值
+
+画成连续曲线时，来回震荡 10 次的快波（$$k = 10$$）和只震荡 2 次的慢波（$$k = 2$$）长相完全不同；但我们的求和式**只在 `j + 0.5`（$$j = 0, \dots, N-1$$）这 $$N$$ 个离散点上取值**，两点之间曲线怎么弯折并不参与计算。
+
+直接算一下 $$k = 2N - r$$（其中 $$0 \le r \le N$$）在 `j + 0.5` 处的角度：
+
+$$\frac{\pi (2N - r)(j + 0.5)}{N} = 2\pi j + \pi - \frac{\pi r (j + 0.5)}{N}$$
+
+因为 $$j$$ 是整数，$$2\pi j$$ 正好是整数圈，不影响余弦值；多出来的半圈 $$\pi$$ 刚好让余弦翻一次正负号。于是对每个采样点都恒有 $$\cos\!\left(\frac{\pi (2N - r)(j + 0.5)}{N}\right) = -\cos\!\left(\frac{\pi r (j + 0.5)}{N}\right)$$，求和后就有 $$C[2N - r] = -C[r]$$。以 $$N = 6$$ 时的 $$k = 10$$（$$= 2N - 2$$）为例，它在 `0.5, 1.5, ..., 5.5` 这 6 个半整数位置上的值全部等于 `-C[2]`；反过来，一旦把采样点稍微挪离半整数（比如改到 `j + 0.18`），$$2\pi \times 0.18$$ 不再是整圈，快波与慢波的采样值就会立刻分开。
+
+![半整数采样点 j+0.5 上高频波 k=10 与 -C2 重合，偏离半整数格点至 j+0.18 时两者立即分离](/assets/img/pllm/blog/assets/14-fold-1-first.gif){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
+
+### 3.2 当 $$k$$ 超过 $$2N$$ 之后：补齐 `4N` 循环，写出最终 10 行代码
+
+3.1 节的折返下标 `2N - k` 只够覆盖 $$N < k \le 2N$$ 这一段（比如 $$N = 256$$ 时只够算到 $$k = 512$$）。**一旦 $$k$$ 继续往上超过 $$2N$$（比如从 `513` 一直到 `4096`），`2N - k` 就变成了负数，没法再直接当数组下标去查 `C[0 .. N]` 了。**
+
+要覆盖任意大的 $$k$$，只需再看一眼频率每跨过一整段 $$2N$$ 时会发生什么：$$k$$ 每增加 $$2N$$，每个 `j + 0.5` 处的角度就增加 $$\frac{\pi}{N}\cdot 2N\cdot(j + 0.5) = 2\pi j + \pi$$——同样是整圈加半圈，让余弦值再翻一次正负号。因此，先把 $$k$$ 对 $$2N$$ 取模得到余数 `r = k % (2 * N)` 落回 `[0, 2N)`，若 `r > N` 再按 3.1 节折返到 `2N - r`，最后把两次翻号条件合在一起即可：
+
+- $$k$$ 落在 `[2N, 3N]`（如 $$N = 6$$ 下的 `k = 14`）：跨过一次 $$2N$$ 翻号，余数 `r = 2 ≤ N` 不折返，结果等于 `-C[2]`；
+- $$k$$ 落在 `[3N, 4N]`（如 `k = 22`）：跨过一次 $$2N$$ 翻号，余数 `r = 10 > N` 折返又翻一次号，两次负号抵消，变回 `+C[2]`。
+
+![频率每增加 2N 翻转一次符号，在 0..4N 四段区间内形成 +、-、-、+ 的完整周期](/assets/img/pllm/blog/assets/14-fold-2-period.gif){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
+
+整条频率轴每 $$4N$$ 完整循环一轮，四段符号依次为 `+`、`−`、`−`、`+`。把第二节的一维 `rfft` 与这里的整数折返拼起来，就是 `VideoWorkload.encode` 里的全部 10 行代码——全程只有一维向量，张量形状静态，可直接录进 CUDA Graph：
 
 ```python
 n = signal.numel()
@@ -152,49 +192,44 @@ projection = coefficients.index_select(0, folded)
 delta = gain * torch.tanh(torch.where(negative, -projection, projection) / n**0.5)
 ```
 
-到这里，第一个问题已经回答完：为什么整张 $$(H, N)$$ 矩阵消失了，显存压掉了 565 倍。但开头留下的第二个反直觉现象还没解开：**明明是同一套数学定义，为什么删掉矩阵之后，FP32 精度反而高出了三千倍？**
+显存从 `256 MiB` 降到 `0.453 MiB` 的来龙去脉已经全部落定。接下来看开篇的第二个问题：**两段代码算的是同一个实数公式，为什么删掉二维矩阵之后，`float32` 的精度反而高了近三千倍？**
 
 ---
 
-## 四、为什么删掉矩阵后，精度反而高了三千倍
+## 四、为什么删掉矩阵反而更准：`float32` 的 23 位尾数花在了哪？
 
-单精度 `float32` 只有 23 位尾数。直接按定义写 `cos((pi/N) * k * (j + 0.5)) @ signal` 时，每次计算高频元素，都会把一个很大的原始弧度直接传进 `cos()`。
+IEEE 754 `float32` 单精度浮点数总共只有 **23 位二进制有效尾数（mantissa）**，约合十进制 7 位有效数字；在某个数值大小附近，相邻两个可表示浮点数之间的最小间隔称为 **1 ULP**（Unit in the Last Place）。
 
-### 4.1 低频看不出问题，中频开始丢尾数
+因为 $$\cos(\theta)$$ 每转一整圈（$$2\pi$$）就会重复一次，决定余弦值的其实只有扣掉整圈数之后的**小数角度**，前面的整数圈数不携带任何有用信息。可如果把转了几千圈、未经约减的大弧度 $$\theta$$ 直接塞进 `float32`，有限的 23 位尾数就得先拿高位去记“当前转到了第几千圈”，留给小数角度的位数被挤占后，`1 ULP` 对应的角度步长就会明显变粗。
 
-先对比低频 `k = 1` 和中频 `k = 256` 下，左右两块表盘和底部的 23 位尾数条：
+### 4.1 小规模单测为什么测不出问题？
 
-![k=1 时两边均为 23/23 位满精度，k=256 时直接 cos 花掉 9 位记录 128 个整圈，只剩 14/23 位](/assets/img/pllm/blog/assets/14-ulp-1-low-mid.gif){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
+Codex 写的定义式代码直接计算 `cos((pi/N) * k * (j + 0.5))`，把原始大角度原样送进 `float32`。在低频 `k = 1`（最多只转半圈）时，整数圈数为 0，23 位尾数全部用来表示小数角度，因此平时写个 `N = 16` 的小单测根本测不出误差；但当频率升到 `k = 256`（最多转 128 整圈，弧度达 $$2^9$$ 量级）时，高 9 位尾数已经被拿去记录整数圈数，留给小数角度的有效精度只剩 14 位。
 
-在 `k = 1`（`0.5 turns`）时，两边都是 `23/23 bit`，指针平滑。这也是为什么只跑小规模单元测试时，很难发现直接 `cos` 的精度问题。但到了 `k = 256`（`128 turns`），左侧为了存下这 128 个整圈，先划走了 9 位红色尾数（`9b turns`），只剩 `14/23 bit` 表示真正决定余弦值的小数余角，圆弧上已经冒出离散刻度。
+![k=1 时 23 位尾数全部有效，k=256 旋转 128 圈时直接计算 cos 被整数圈数占去 9 位尾数](/assets/img/pllm/blog/assets/14-ulp-1-low-mid.gif){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
 
-### 4.2 拉到真实隐藏宽度 `k = 8192`，有效尾数只剩 8 位
+### 4.2 当 `k` 拉到 `8192`：整数圈数吃掉 15 位尾数
 
-把维度拉到真实模型的 `k = 8192`（$$j = 4095$$），传入 `cos()` 的原始弧度达到 $$\theta \approx 25{,}733\text{ rad} \in [2^{14}, 2^{15})$$。相邻两个可表示浮点数的间距（1 ULP）退化到了：
+当频率来到隐藏层常见宽度 `k = 8192`（配 $$j = 4095$$）时，传入 `cos()` 的原始弧度涨到 $$\theta \approx 25{,}733\text{ rad}$$（**4,095 整圈**，落在 $$[2^{14}, 2^{15})$$ 区间）。23 位尾数里有 15 位花在记录整圈数上，只剩 **8 位有效角度精度**，此时 `1 ULP` 的最小角度间隔退化到了：
 
 $$\text{ULP}(25{,}733) = 2^{14 - 23} = 2^{-9} \approx 0.00195\text{ rad} \approx 0.11^\circ$$
 
-看此时左右两侧的差距：
+这意味着单次 `cos()` 求值就带有约 $$10^{-3}$$ 的角度截断误差；再经过长度为 $$N = 4{,}096$$ 的矩阵乘顺序累加，随机误差按 $$\sqrt{4096} = 64$$ 放大，量级约为 $$0.002 \times 64 / \sqrt{2} \approx 0.09$$，正好对应实测的 `0.1` 量级误差。（哪怕在二维矩阵写法里先手动对 $$2N$$ 取模剥掉整圈再调 `cos`，虽然能避开大角度尾数损耗，却依然要承受 `256 MiB` 显存、$$O(HN)$$ 计算量以及 $$O(N)$$ 顺序累加的舍入漂移。）
 
-![k=8192 旋转 4095 圈时，直接 cos 浪费 15 位尾数只剩 8/23 位导致指针粗刻度跳动，而 rfft 保持第一象限 23/23 位](/assets/img/pllm/blog/assets/14-ulp-2-high.gif){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
+![k=8192 旋转 4095 圈时直接 cos 仅剩 8 位有效角度精度，而镜像 rfft 锁定在第一象限保住全部 23 位尾数](/assets/img/pllm/blog/assets/14-ulp-2-high.gif){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
 
-左下方 15 位红色比特全部用来记录已经转过的四千多整圈，有效小数只剩 `8/23 bit`，指针在稀疏刻度间来回跳动。将 $$N = 4096$$ 个带有约 $$10^{-3}$$ 相位噪声的项相加，随机相位下按 $$\sqrt{4096} = 64$$ 放大，粗估误差为 $$0.002 \times 64 / \sqrt{2} \approx 0.09$$，与下节实测的 `0.113` 吻合。
+而一维镜像 `rfft` 写法在消掉二维矩阵的同时，从两头避开了精度损失：
 
-反观右侧 `rfft`，精度优势来自三点：
-
-- 显式计算的 `phase` 始终锁在第一象限 $$[0, \frac{\pi}{2}]$$，对应 `0 turns`，全部 `23/23 bit` 尾数都用于有效角度。
-- 超过 $$N$$ 的高频走精确整数取模查表，不引入额外角度误差。
-- Cooley-Tukey 蝶形树按 $$\log_2(2N)$$ 层成对归约，误差界 $$O(\log N \cdot \varepsilon)$$ 也低于 $$N$$ 项线性累加的 $$O(N\varepsilon)$$。
-
-这几点叠加，把两种写法的误差拉开了三个数量级。最后，我们用实测数据和一段 20 行独立脚本来验算上面的所有推论。
+- **零整圈尾数浪费**：第二节显式调 `cos/sin` 的半步角 $$\phi_k = \frac{\pi k}{2N}$$ 始终不超过 $$90^\circ$$（0 整圈，23 位尾数全部有效）；第三节 $$k > N$$ 的高频项则在进浮点前就已经用精确整数取模 `k % (2 * n)` 把整圈剥干净了。
+- **成对树状相加**：FFT 蝶形树每次把相邻元素两两配对相加、逐层合并，累加深度只有 $$\log_2(2N)$$ 层，舍入误差增长从顺序内积的 $$O(N)$$ 降到了 $$O(\log N)$$。
 
 ---
 
 ## 五、实测对比与 20 行复现脚本
 
-原生 `float32` 两种写法相对 `float64` 真值的显存与误差对比如下：
+不同网格尺寸下，两种原生 `float32` 写法相对 `float64` 基准的显存占用与最大绝对误差实测如下：
 
-![实测显存对数柱状图与 G=32 全频段相对 FP64 误差曲线](/assets/img/pllm/blog/assets/14-no-matrix-fig5.svg){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
+![不同网格尺寸下的显存对数对比与 G=32 全频段相对 FP64 误差曲线](/assets/img/pllm/blog/assets/14-no-matrix-fig5.svg){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
 
 | 网格 $$G$$ | 长度 $$N$$ | 隐藏 $$H$$ | 直接 `cos` 最大误差 | 镜像 `rfft` 最大误差 | 精度提升   | 稠密矩阵    | `rfft` 缓冲 | 显存压缩 |
 | ---------- | ---------- | ---------- | ------------------- | -------------------- | ---------- | ----------- | ----------- | -------- |
@@ -203,7 +238,7 @@ $$\text{ULP}(25{,}733) = 2^{14 - 23} = 2^{-9} \approx 0.00195\text{ rad} \approx
 | `32`       | `4,096`    | `4096`     | `6.83 × 10⁻²`       | **`3.18 × 10⁻⁵`**    | **2,148×** | `64.0 MiB`  | `0.125 MiB` | **512×** |
 | `64`       | `16,384`   | `4096`     | `1.46 × 10⁻¹`       | **`5.14 × 10⁻⁵`**    | **2,837×** | `256.0 MiB` | `0.453 MiB` | **565×** |
 
-右图的绿线关于 `N = 4096` 左右对称（`k ∈ [1..1024]` 与 `k ∈ [7169..8192]` 误差同为 `1.746 × 10⁻⁵`），正是第三节整数折返留下的特征；高端频段精度高出 **6,490 倍**。下面 20 行独立脚本可以直接复现这一结果：
+在 $$G = 32$$（$$N = 4{,}096, H = 8{,}192$$）的全频段误差分布中，镜像 `rfft` 的误差曲线关于折返点 `N = 4096` 左右对称（`k ∈ [1..1024]` 与 `k ∈ [7169..8192]` 最大误差同为 `1.746 × 10⁻⁵`），直接印证了第三节的整数折返规律，在最高频段精度比定义式写法高出 **6,490 倍**。下面 20 行独立脚本可以直接复现这组结果：
 
 ```python
 import math, torch
@@ -231,15 +266,15 @@ print("dense max err:", (dense32.double() - ref64).abs().max().item())
 print("rfft  max err:", (rfft32.double() - ref64).abs().max().item())
 ```
 
-把前端从 $$O(HN)$$ 显存降到 $$O(N + H)$$ 显存与 $$O(N \log N)$$ 计算后，视频码流原生模型可以把实时帧特征直接接进原版 vLLM 的静态图。很多时候，让系统既省显存又更准并不需要叠更厚的优化，只要退回一步看清背后的数学结构，把原本就不该物化的矩阵删掉就够了。
+回看开头的两层动机：在多模态输入设计上，跳过“解码成 RGB 再切块”的弯路、直接把码流宏块特征投射进网络，省掉的是不产生新信息的冗余搬运；而在算子实现上，遇到 Codex 这类顺手广播出来的“定义式 PyTorch 代码”时，先别急着去写自定义 CUDA 内核——耐着性子把公式里的对称性与周期性拆开看一眼，很多时候只靠重组现成的一维原语，那张占显存的大矩阵原本就不必存在。
 
 ---
 
 ### 代码坐标
 
-本文对应的视频码流预处理实现位于 [LinesHogan/pLLM](https://github.com/LinesHogan/pLLM)（`v0.6.0`）：
+本文对应的视频码流示例实现位于 [LinesHogan/pLLM](https://github.com/LinesHogan/pLLM)（`v0.6.0`）：
 
-- **镜像 `2N` 点 `rfft` 投影与块特征提取**：`pllm/workloads/video.py`（`VideoWorkload.encode`、`frame_features`）
+- **镜像 `2N` 点 `rfft` 投影与码流块特征注入示例**：`pllm/workloads/video.py`（`VideoWorkload.encode`、`frame_features`）
 - **流式视频会话测试**：`test/gpu/features/test_video_session.py`
 
 </div>
@@ -248,13 +283,27 @@ print("rfft  max err:", (rfft32.double() - ref64).abs().max().item())
 
 <div class="zine-tldr" markdown="1">
 
-**TL;DR:** Translating a mathematical definition straight into a matrix multiply is a common "definition-as-algorithm" trap. Materializing an $$(H, N)$$ cosine basis in video byte-stream preprocessing uses hundreds of MiB of temporary VRAM and spends most of FP32's 23 mantissa bits counting full revolutions, pushing max error to $$10^{-1}$$. Using the cosine basis's even symmetry and frequency folding on the unit circle lets us delete the 2D matrix entirely. Ten lines of 1D `rfft` cut VRAM by 565× and improve accuracy by three orders of magnitude.
+**TL;DR:** Many vision-language models decode compressed video bitstreams into RGB frames before slicing them back into patches, even though deterministic decompression introduces zero new information; feeding codec block statistics straight into a model's hidden layer is the natural hardware co-design path. Yet when implementing that projection in PyTorch, writing down a literal "definition-style" snippet—broadcasting an $$(H, N)$$ cosine matrix and multiplying—burns hundreds of MiB of temporary VRAM and spends most of `float32`'s upper mantissa bits counting full turns, pushing error to $$10^{-1}$$. Without writing a single line of custom CUDA or Triton, unpacking the mirror symmetry and discrete folding inside that `j + 0.5` cosine sum lets us re-express the computation in 10 lines of native 1D PyTorch: the 2D matrix disappears, memory drops by 565×, and accuracy improves by three orders of magnitude.
 
 </div>
 
 > **Systems & Architecture (14/14 · Deep Dive · FFT & Precision)** · [pLLM Project & Docs](/pllm/) · [All Blog Categories](/blog/) · [GitHub Source ↗](https://github.com/LinesHogan/pLLM/blob/main/blog/en/14-no-matrix-in-the-vram-rfft.md)
 
-In a Video Byte-Stream Native Model, the front end extracts four $$G \times G$$ block-statistics maps directly from the compressed bitstream: quantization parameter `qp`, `residual_energy`, `motion_magnitude`, and `segmentation`. It flattens them into a real 1D signal $$x$$ of length $$N = 4 G^2$$ and projects $$x$$ into hidden dimension $$H$$ with a fixed Type-II cosine basis:
+If you step back and look at how most multimodal video models (VLMs) ingest video today, the first stage is surprisingly roundabout. You start with an H.264 or HEVC bitstream that already contains motion vectors, block partitions, and prediction residuals—and then decode it into uncompressed RGB frames tens of times larger in memory, only to chop those RGB pixels back into patches so a neural network can rediscover what moved and where the edges were.
+
+By basic information theory, deterministically decompressing a bitstream into RGB pixels **introduces zero new information**. Motion structure, texture complexity, and residual energy were already sitting explicitly in the codec's macroblock metadata. Why not skip RGB reconstruction and let the model read the bitstream structure directly?
+
+To teach how to build that kind of hardware-decoder (**NVDEC**) co-designed model on pLLM, we included a compact reference workload (`VideoWorkload`). Although the workload itself is pedagogical, the input pattern it demonstrates applies across a broad family of native video-stream architectures: **extract variable-resolution block maps from the bitstream, project them into a fixed-width vector of size $$H$$, and inject that vector into the neural network's hidden state for downstream reasoning.** Optimizing that front-end projection is therefore useful well beyond a single example model.
+
+---
+
+## 0. Handing the Spec to Codex: Two Issues Hidden in Four Definition-Style Lines
+
+In `VideoWorkload`, the front end reads four $$G \times G$$ macroblock maps per frame: quantization parameter `qp`, `residual_energy`, `motion_magnitude`, and `segmentation`. Flattening those four maps end-to-end produces a 1D array `signal` of $$N = 4 G^2$$ real numbers, where `signal[j]` ($$j = 0, 1, \dots, N - 1$$) holds the feature value of flattened block entry `j`.
+
+Here we hit an immediate dimension mismatch: video resolution changes $$G$$ (say from $$8 \times 8$$ to $$64 \times 64$$, changing $$N$$ from $$256$$ to $$16{,}384$$), whereas the language model's hidden width $$H$$ (say `4096`) is fixed, ruling out a static `nn.Linear(N, H)` layer. The classic parameter-free solution is to project `signal` onto $$H$$ discrete cosine waves (the same DCT-II basis used in JPEG and H.264), extracting components from coarse global layout ($$k = 1$$) to fine local detail ($$k = H$$).
+
+Hand that goal straight to Codex, however, and watch it go brain-dead again—broadcasting the textbook equation symbol for symbol into these four lines of PyTorch:
 
 ```python
 positions = torch.arange(n, dtype=torch.float32, device=device) + 0.5
@@ -263,100 +312,126 @@ basis = torch.cos((pi / n) * frequencies[:, None] * positions[None, :])
 delta = gain * torch.tanh((basis @ signal) / n**0.5)
 ```
 
-Written straight from the formula, these four lines look harmless. Unfortunately, once you scale the grid to $$G = 64$$ ($$N = 16,384$$) and set $$H = 4,096$$, two numbers stand out:
+_(Dividing by $$\sqrt{N}$$ normalizes scale across resolutions before `tanh` bounds the step update into $$(-1, 1)$$; as for why line 1 adds `+ 0.5`, unpacking the sum in Section 1 shows what it is doing.)_
 
-1. Temporary per-step VRAM reaches **`256.0 MiB`** (`512.0 MiB` at $$H = 8,192$$).
-2. Checked against a `float64` reference, this literal FP32 implementation has a max absolute error of **`0.146`**.
+On a small `N = 16` unit test, those four lines run fine. Scale the grid to a realistic $$G = 64$$ ($$N = 16{,}384$$) at hidden width $$H = 4{,}096$$, however, and two practical problems show up right away:
 
-Replace those four lines with 10 lines of 1D `torch.fft.rfft`, then compare their actual VRAM footprints side by side:
+1. Temporary per-step VRAM takes **`256.0 MiB`** (`512.0 MiB` at $$H = 8{,}192$$), spent entirely on materializing the $$(H, N)$$ 2D `basis` matrix;
+2. Checked against a double-precision `float64` reference, this `float32` definition-style snippet has a max absolute error of **`0.146`**.
 
-![To-scale area comparison: 256 MiB dense cosine matrix versus 0.453 MiB 1D rFFT workspace](/assets/img/pllm/blog/assets/14-no-matrix-fig0.svg){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
+Faced with a `256 MiB` intermediate matrix, a common instinct is to write hundreds of lines of custom Triton or CUDA to fuse the cosine evaluation and matrix multiply on the fly. Yet `basis` does not hold $$H \times N$$ independent learned weights—every entry comes from one structured cosine expression. Exploiting the symmetry and periodicity of those cosines replaces the whole computation with 10 lines of native 1D PyTorch built around `torch.fft.rfft`: with zero custom C++ or Triton, max error against `float64` drops from `0.146` to `5.14 × 10⁻⁵` (**2,837× more accurate**), and temporary workspace shrinks from a `256.0 MiB` 2D matrix down to four short 1D vectors totaling `0.453 MiB` (**565× smaller**)—the $$(H, N)$$ cosine matrix never exists in VRAM at all.
 
-The result is counterintuitive. Max error against `float64` drops from `0.146` to `5.14 × 10⁻⁵` (**2,837× more accurate**). Meanwhile, the `256.0 MiB` red block disappears, leaving only the `0.453 MiB` green dot on the right—the $$(H, N)$$ cosine matrix is never materialized in VRAM.
+![To-scale area comparison: 256 MiB 2D cosine matrix versus four 1D vectors totaling 0.453 MiB](/assets/img/pllm/blog/assets/14-no-matrix-fig0.svg){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
 
-Watching the car move down the road as usual and looking over to find an empty driver's seat makes it hard not to recall that bystander in _Watch Dogs 2_: _"Oh my god, there's no driver in the car!"_
+Watching the car cruise down the road as usual and glancing over to see nobody in the driver's seat brings back that bystander line from _Watch Dogs 2_: _"Oh my god, there's no driver in the car!"_
 
-To understand both pieces—how the matrix disappears and why deleting it improves precision by three orders of magnitude—we do not need a wall of trig identities. Borrowing 3Blue1Brown's unit-circle picture, we can take it one small step at a time, starting from a plain 1D wave.
-
----
-
-## 1. From a 1D Wave to the Unit Circle: Why `rfft` Computes Only Half
-
-We start with `rfft` itself: what does it compute, and why does it skip half of the spectrum?
-
-### 1.1 Wrapping a 1D wave around the circle to catch a frequency
-
-Look at the short animation below. We begin with a plain real curve $$x[j] \in \mathbb{R}$$ containing a 2-cycle cosine component. Following 3Blue1Brown's visual picture, we wind the curve around the complex unit circle at frequency $$k$$ (each sample's height sets its radius) and take its center of mass (COM), which is the complex coefficient $$X[k]$$:
-
-![1D real signal wrapping onto the unit circle and sweeping k to resonance at k=2.00](/assets/img/pllm/blog/assets/14-rfft-1-wind.gif){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
-
-When $$k$$ does not match a frequency in the signal (such as $$k = 1$$), the points spread around the origin and the COM stays near zero. Sweep $$k$$ to **`2.00`**, and the peaks align on one side so the COM vector extends outward in green.
-
-### 1.2 Winding `+k` vs. `-k` is just a vertical flip
-
-Now compare winding the same real signal clockwise (`+k`, left) against counter-clockwise (`-k`, right):
-
-![Comparing +k clockwise and -k counter-clockwise winding of a real signal shows exact vertical mirror symmetry across Re](/assets/img/pllm/blog/assets/14-rfft-2-mirror.gif){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
-
-Because every sample $$x[j]$$ is real, reversing the winding direction flips the drawing vertically across the horizontal real axis `Re`: **the green real part `Re` is identical, and the red imaginary part `Im` changes sign**. Because the second half $$X[M - k]$$ is just the complex conjugate $$\overline{X[k]}$$ of the first half, `torch.fft.rfft` stops halfway and outputs only the first $$M/2 + 1$$ bins.
-
-So far, however, we still have a complex DFT with both `Re` and `Im`. Our video front end wants a purely real Type-II cosine sum with a half-integer offset $$(j + 0.5)$$:
-
-$$C[k] = \sum_{j=0}^{N-1} x[j]\, \cos\!\left(\frac{\pi k (j + 0.5)}{N}\right)$$
-
-How do we cancel `Im` cleanly and produce that $$(j + 0.5)$$ offset at the same time? That is the next step.
+Truth be told, I never took _Signals and Systems_ in college, and the first time I saw how 10 lines of 1D `rfft` could make that entire 2D matrix vanish while boosting accuracy by three orders of magnitude, I thought the trick was remarkably clever. So without assuming any background in signal processing, let's work through why it works step by step—in the hope that learning it together sparks useful ideas for rewriting other "definition-style" PyTorch code.
 
 ---
 
-## 2. Mirroring Plus a Half-Step Rotation: Exact DCT-II from `rfft`
+## 1. Reading the Original Sum: Why Are $$\frac{\pi}{N}$$ and `j + 0.5` Inside the Cosine?
 
-To cancel `Im`, the natural idea is pairing: concatenate $$x$$ with its reversed copy `x.flip(0)` into a length-$$2N$$ symmetric sequence `[x, flip(x)]`, giving every point on the lower semicircle a mirror twin above it.
+Writing out row $$k$$ of `basis @ signal` explicitly, we are computing a weighted cosine sum over the $$N$$ input entries:
 
-### 2.1 Mirroring alone leaves a half-step tilt
+$$C[k] = \sum_{j=0}^{N-1} x[j]\, \cos\!\left(\frac{\pi k (j + 0.5)}{N}\right), \qquad k = 1, \dots, H$$
 
-If you pass `[x, flip(x)]` straight into `rfft`, `Im` is **still not zero**. Watch the `Im` bar on the right:
+### 1.1 What a single row is doing: picking out waves of matching speed
 
-![Unbalanced x0..x3 gives Im=-0.73; appending orange flip(x) makes the circle symmetric yet tilted by +pi/2N so Im remains non-zero](/assets/img/pllm/blog/assets/14-dct-1-tilt.gif){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
+Multiplying an array element-by-element against a cosine of speed $$k$$ and summing filters for components that oscillate at the same rate. Take a 12-point array `x[0..11]` containing 2 cycles: multiplying by a 1-cycle wave (`k = 1`) yields symmetric positive and negative products that cancel to **`0.00`**, whereas multiplying by a 2-cycle wave (`k = 2`) aligns peaks with positive lobes and troughs with negative lobes (`(-) × (-) = +`), adding up to **`+6.00`**. Computing every row $$k = 1 \dots H$$ as a separate inner product takes $$H \times N$$ (`67M`) multiply-adds and broadcasts all $$H$$ waves into that `256 MiB` 2D matrix.
 
-With only `x0..x3`, all points sit on the lower half and `Im` is `-0.73`. Adding the orange mirror points `x'0..x'3` completes the circle, yet `Im` still reads `+0.10`. The dashed gold line shows why: `x0` sits at $$0^\circ$$ while its mirror twin `x'0` sits at $$+45^\circ$$ ($$\frac{2\pi}{2N}$$), tilting the symmetry axis by half a sample step, $$+\frac{\pi}{2N}$$.
+![Pointwise multiply-and-sum contrast: mismatched k=1 cancels to 0, whereas matched k=2 produces positive products summing to +6.00](/assets/img/pllm/blog/assets/14-rfft-0-dot.gif){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
 
-### 2.2 Rotating clockwise by $$-\frac{\pi}{2N}$$ produces $$(j + 0.5)$$ directly
+### 1.2 Why add `0.5`: turning a finite array into a smooth `2N` periodic sequence
 
-Once you see the $$+\frac{\pi}{2N}$$ tilt, the fix is one complex multiplication by $$e^{-i\phi_k}$$ ($$\phi_k = \frac{\pi k}{2N}$$) to rotate the circle clockwise onto the real axis:
+To get rid of the 2D matrix, look at two curious choices inside $$\frac{\pi k (j + 0.5)}{N}$$: why is the base step a half-turn $$\frac{\pi}{N}$$ (walking only half a cycle across $$N$$ points when $$k = 1$$) instead of a full turn $$\frac{2\pi}{N}$$, and why sample at **`j + 0.5`** instead of integer `j`?
 
-![Rotating clockwise by -pi/2N aligns the symmetry axis onto Re, cancels Im to 0.000, and lands every pair at exact half-integer DCT-II angles](/assets/img/pllm/blog/assets/14-dct-2-snap.gif){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
+Both come from how you stitch a finite array into a repeating wave without a sharp jump at the seam. Suppose 4 adjacent blocks increase smoothly (`x0 < x1 < x2 < x3`). Repeating them in the same order (`[x0, x1, x2, x3, x0, x1, x2, x3]`) makes the brightest block `x3` drop straight back to the darkest block `x0` at the boundary, introducing a sharp artificial jump.
 
-As the symmetry axis aligns with the green horizontal real axis, each blue point lands at $$-\frac{\pi k (j + 0.5)}{N}$$ and each orange twin lands at $$+\frac{\pi k (j + 0.5)}{N}$$. The $$(j + 0.5)$$ half-integer offset in the DCT-II formula comes directly from straightening that half-step tilt. Four vertical green lines pair the twins, their imaginary parts cancel to `0.000`, and dividing the doubled real projection by 2 gives $$C[k]$$ exactly:
+To remove that jump, treat block `j` as occupying the unit interval `[j, j+1]` with its sample sitting at the **cell center `j + 0.5`** (`0.5, 1.5, 2.5, 3.5`), and reflect the array across the right boundary $$N = 4$$ into the length-$$2N = 8$$ mirror sequence $$u = [x_0, x_1, x_2, x_3, x_3, x_2, x_1, x_0]$$ (`[x, flip(x)]`). Checking the spacing explains the `0.5` immediately: `3.5` sits half a step left of `4.0`, so its reflection lands at `4.5`—keeping the step across the boundary equal to `1.0`; wrapping around at `2N = 8.0` back to the next `0.5` (`8.5`) also steps by `1.0`. Every adjacent point stays spaced by `1.0` with no boundary jump, and half a cosine cycle across `[0, N]` becomes **1 full periodic cycle across `[0, 2N]`** ($$\frac{\pi}{N} = \frac{2\pi}{2N}$$).
 
-$$C[k] = \frac{1}{2}\left(\operatorname{Re}(X[k])\cos\frac{\pi k}{2N} + \operatorname{Im}(X[k])\sin\frac{\pi k}{2N}\right)$$
+![Periodic repetition introduces a sharp boundary jump, whereas reflecting cell-centered j+0.5 samples across N=4 yields a smooth 2N wave with uniform unit spacing](/assets/img/pllm/blog/assets/14-dct-0-origin.svg){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
 
-Notice one quiet detail before moving on: because `rfft` outputs only $$k \in [0, N]$$, every angle $$\phi_k = \frac{\pi k}{2N}$$ passed to `cos` and `sin` stays inside Quadrant I, $$[0, \frac{\pi}{2}]$$. We will come back to that in Section 4.
+Because the mirrored second half $$u[2N - 1 - j] = x[j]$$ takes the exact same cosine values as the first half at symmetric `m + 0.5` positions, our $$N$$-point half-cycle sum equals half of the full-cycle $$2N$$-point sum over $$u = [x, \operatorname{flip}(x)]$$:
 
-First, though, there is a practical gap: we only have coefficients for $$k \in [0, N]$$. When the spatial grid is small ($$G = 8 \Rightarrow N = 256$$) and hidden width is $$H = 4,096$$, where do the frequencies above $$N$$ come from? Do we have to zero-pad up to $$2H$$ and run a much larger FFT?
+$$C[k] = \frac{1}{2} \sum_{m=0}^{2N-1} u[m]\, \cos\!\left(\frac{2\pi k (m + 0.5)}{2N}\right)$$
+
+You might wonder: if we just needed length $$2N$$, did we really have to reverse the second half into `[x, flip(x)]`? What happens if we plug an unreversed repeat `[x, x]` into that $$2N$$ formula?
+
+Test $$N = 4$$ at the lowest frequency $$k = 1$$ (8 points walking once around $$360^\circ$$): in `[x0, x1, x2, x3, x0, x1, x2, x3]`, index `0` (`x0`) and index `4` (the second `x0`) sit half a circle ($$180^\circ$$) apart, where cosines have opposite signs. The two `x0` terms cancel directly to `0`, and so does every other pair—wiping out every odd frequency $$k = 1, 3, 5 \dots$$ to `0.00`. Reversing into `[x, flip(x)]` is what places paired samples at top-bottom mirror angles where cosines share the same sign and add up.
+
+![Unreversed repeat x,x places duplicate samples 180 degrees apart at odd frequencies and cancels the sum to zero](/assets/img/pllm/blog/assets/14-dct-1-repeat.gif){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
 
 ---
 
-## 3. When $$H > N$$: High-Frequency Folding on Half-Integer Samples
+## 2. Collapsing the 2D Matrix to 1D: From Angle Addition Straight to `rfft`
 
-No zero-padding is needed. Because the samples sit at half-integers `0.5, 1.5, ..., N - 0.5`, every frequency above $$N$$ folds back onto `[0, N]` with an exact sign. Using $$N = 6$$ and base wave $$k = 2$$, we check the `[0, 4N]` ruler in two halves.
+Rewriting our sum as a full-cycle $$2N$$-point sum appears at first to double the array length, yet this transformation opens up a decisive optimization opportunity: **once we separate index $$m$$ from the constant `0.5` offset inside the cosine, the entire 2D matrix collapses into a built-in 1D fast transform, dropping our workspace to 1D.**
 
-### 3.1 Crossing $$N$$: exact sign-inverted reflection
+### 2.1 Pulling `0.5` out of the sum: complex numbers pop out on their own
 
-Start at the base wave `k = 2` (`+C[2]`) and sweep past $$N = 6$$ to `k = 2N - 2 = 10`:
+Split the angle inside the cosine into two parts: $$\frac{2\pi k (m + 0.5)}{2N} = \theta_m + \phi_k$$, where $$\theta_m = \frac{2\pi k m}{2N}$$ varies with summation index $$m$$ while the half-step angle $$\phi_k = \frac{\pi k}{2N}$$ depends only on $$k$$. Using the high-school angle-addition identity $$\cos(\theta_m + \phi_k) = \cos\theta_m\cos\phi_k - \sin\theta_m\sin\phi_k$$ pulls $$\phi_k$$ outside the sum:
 
-![Sweeping from base wave k=2 past N to k=10 inverts all 6 half-integer sample points onto red dashed -C2](/assets/img/pllm/blog/assets/14-fold-1-first.gif){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
+$$C[k] = \frac{1}{2}\Bigg[\cos\phi_k \underbrace{\sum_{m=0}^{2N-1} u[m]\cos\frac{2\pi k m}{2N}}_{\operatorname{Re}(X[k])} + \sin\phi_k \underbrace{\left(-\sum_{m=0}^{2N-1} u[m]\sin\frac{2\pi k m}{2N}\right)}_{\operatorname{Im}(X[k])}\Bigg]$$
 
-At `k = 10`, even though the cyan continuous wave oscillates rapidly, all 6 gold sample points invert top-to-bottom compared with the faint grey `+C[2]` wave and land directly on the red dashed `-C[2]` curve. That unlocks the red `[N, 2N]` (`−`) band, folding `10` back to `2`.
+Pause and look at the two sums left inside those brackets—**wait a second: one sums against $$\cos\theta_m$$, the other against $$-\sin\theta_m$$. Pair them together as `(Re, Im)`, and isn't that just a complex number?**
 
-### 3.2 Crossing $$2N$$: a second sign flip completes the $$4N$$ period
+Specifically, $$X[k] = \operatorname{Re}(X[k]) + i\,\operatorname{Im}(X[k])$$ is the standard $$2N$$-point Discrete Fourier Transform (DFT) of $$u$$. We never brought in complex numbers for show—separating `0.5` from `m` via $$\cos(\theta_m + \phi_k)$$ demanded both the real and imaginary parts on its own.
 
-Now continue past $$2N = 12$$ from `k = 2N + 2 = 14` to `k = 4N - 2 = 22`:
+### 2.2 Why forming complex numbers computes every frequency at once without a 2D matrix
 
-![Sweeping from k=14 to k=22 shows adding 2N flips sign once and reflecting in 3N..4N cancels both flips back to +C2](/assets/img/pllm/blog/assets/14-fold-2-period.gif){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
+Viewing each `(u[m] cos θ_m, −u[m] sin θ_m)` term as a 2D vector of length $$u[m]$$ at angle $$-\theta_m$$ on the unit circle makes $$X[k]$$ their 2D vector sum: when the winding count mismatches the signal's period (1 lap for a 2-cycle signal at `k = 1`), the two peaks pull in opposite directions and cancel to `0.00`; when the winding count matches (`k = 2`), both peaks align on the same side and sum to `+6.00`. _(Using $$-\theta_m$$ clockwise rather than $$+\theta_m$$ counter-clockwise is merely a sign convention: $$\cos(-\theta) = \cos\theta$$ leaves the real part unchanged, and PyTorch's standard FFT uses $$-\theta_m$$ matching the minus sign in our imaginary part above.)_
 
-One line of arithmetic explains both bands: adding $$2N$$ to $$k$$ increases the phase at every half-integer by $$\frac{\pi}{N} \cdot 2N \cdot (j + 0.5) = 2\pi j + \pi$$, which drops full turns and flips sign by $$\pi$$. Thus `k = 14` lands on `-C[2]`; at `k = 22`, crossing $$2N$$ flips the sign once and reflecting past $$N$$ flips it again, returning all 6 gold points to green `+C[2]`. Across `[0, 4N]`, the sign pattern repeats cleanly as `+`, `−`, `−`, `+`.
+![2D vector summation on the unit circle: mismatched frequency k=1 cancels opposing peaks to 0, while matched frequency k=2 aligns peaks to +6.00](/assets/img/pllm/blog/assets/14-rfft-1-wind.gif){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
 
-Writing those three sections in PyTorch takes 10 lines of 1D ops—static shapes, no 2D matrix, and CUDA-Graph ready:
+Bundling `Re` and `Im` into complex numbers buys two immediate engineering wins:
+
+1. **All frequencies in $$O(N \log N)$$ inside 1D buffers**: If you only keep the 1D real sum $$\sum u[m]\cos\theta_m$$, different frequencies cannot share partial work; once paired into a 2D complex number `(Re, Im)`, rotating an already-summed sub-vector by an angle takes one complex multiply without touching the raw array again. Fast Fourier Transform (`FFT`) uses that property to merge even- and odd-indexed partial sums in a binary tree across $$\log_2(2N)$$ stages—no 2D matrix needed.
+2. **Skipping the redundant upper half via `rfft`**: Because $$u[m]$$ is real, entry $$M - k$$ in the second half of an $$M = 2N$$ frequency array (for example `k = 7` when $$M = 8$$, where stepping `7/8` of a circle clockwise lands at the mirror image of `1/8` clockwise) always has the **same `Re` and negated `Im`** as entry $$k$$. With zero new numbers in the second half, `torch.fft.rfft(u)` drops indices above $$N$$ and returns the 1D complex vector `X[0 .. N]` of length $$N + 1$$.
+
+![Symmetry of an M=8 real FFT: frequency M-k has the same real part and negated imaginary part as frequency k, allowing rfft to compute only the first half](/assets/img/pllm/blog/assets/14-rfft-2-mirror.gif){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
+
+### 2.3 Multiplying the half-step angle back in: why can't we just take `.real`?
+
+Once `X = torch.fft.rfft(u)` is in hand, a natural question arises: **if the real part of a Fourier transform is already the cosine sum, why can't we write `0.5 * X.real` and stop there? Why do we still need `X.imag`?**
+
+Because `rfft` only knows integer array indices `m = 0, 1, ..., 2N - 1`—it has not applied the half-step offset $$\phi_k = \frac{\pi k}{2N}$$ we factored out in Section 2.1. Check the numbers on a 4-point ramp at $$k = 1$$: before rotating by $$\phi_k$$, `0.5 * X.real` gives only `+0.93`, falling short of the true value `C[1] = +1.01`, while the missing `+0.39` sits inside `0.5 * X.imag`. Throwing away `.imag` early would lose that term; plugging both parts back into Section 2.1's `0.5 * (X.real * cos(φ_k) + X.imag * sin(φ_k))` applies the half-step rotation and recovers $$C[0 \dots N]$$. And since $$k \le N$$, every angle $$\phi_k = \frac{\pi k}{2N}$$ stays at or below $$90^\circ$$, inside Quadrant I ($$[0, \frac{\pi}{2}]$$).
+
+![Applying the -pi*k/2N half-step rotation aligns integer rfft indices back onto j+0.5 centers and recovers full C1](/assets/img/pllm/blog/assets/14-dct-2-snap.gif){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
+
+---
+
+## 3. When the Hidden Layer Is Wider Than the Input ($$H > N$$): Where Do Rows Above $$N$$ Come From?
+
+Section 2 gave us a 1D vector `C[0 .. N]` of length $$N + 1$$. When the video block grid is dense (say $$G = 64$$, so $$N = 16{,}384 \ge H = 4{,}096$$), slicing the first $$H$$ entries finishes the job; **when the input video resolution is coarse (say $$G = 8$$, where $$N$$ is only $$256$$) while the hidden layer still expects $$H = 4{,}096$$ features, `C[0 .. 256]` is far too short—we are still missing rows $$k = 257 \dots 4{,}096$$.**
+
+The tempting fix is calling `rfft(u, n=2*H)` to zero-pad the input and get $$H + 1$$ outputs. Plugging zero-padding back into the formula shows why it breaks: changing the transform length from $$2N$$ to $$2H$$ replaces denominator $$N$$ inside $$\cos\!\left(\frac{\pi k (j + 0.5)}{N}\right)$$ with $$H$$, interpolating finer frequencies inside `[0, N]` rather than computing rows $$k > N$$ at fixed denominator $$N$$.
+
+Without zero-padding, how do we get those three thousand extra rows? Substituting $$k > N$$ into our half-integer sample points `j + 0.5` reveals that zero extra transforms are needed—every single one folds back onto `C[0 .. N]`.
+
+### 3.1 First handle $$N < k \le 2N$$: fast and slow waves take identical values on half-integers
+
+Plotted as continuous curves, a 10-cycle fast wave ($$k = 10$$) and a 2-cycle slow wave ($$k = 2$$) look completely different; our sum, however, **only evaluates them at the $$N$$ discrete half-integers `j + 0.5`** ($$j = 0, \dots, N - 1$$), ignoring whatever happens in between.
+
+Write out the angle for $$k = 2N - r$$ ($$0 \le r \le N$$) at `j + 0.5`:
+
+$$\frac{\pi (2N - r)(j + 0.5)}{N} = 2\pi j + \pi - \frac{\pi r (j + 0.5)}{N}$$
+
+Because $$j$$ is an integer, $$2\pi j$$ adds whole turns that leave $$\cos$$ unchanged, while the extra half-turn $$\pi$$ flips its sign once—so $$\cos\!\left(\frac{\pi (2N - r)(j + 0.5)}{N}\right) = -\cos\!\left(\frac{\pi r (j + 0.5)}{N}\right)$$ at every sample, giving $$C[2N - r] = -C[r]$$. At $$N = 6$$, `k = 10` ($$= 2N - 2$$) matches `-C[2]` across all 6 half-integers `0.5, 1.5, ..., 5.5`; nudge the sample points off half-integers to `j + 0.18`, where $$2\pi \times 0.18$$ is no longer a full turn, and the two waves diverge immediately.
+
+![At half-integer points j+0.5, fast wave k=10 equals -C2 at every sample, whereas shifting off-grid to j+0.18 splits them apart](/assets/img/pllm/blog/assets/14-fold-1-first.gif){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
+
+### 3.2 Beyond $$2N$$: completing the `4N` cycle and the final 10-line code
+
+Section 3.1's reflected index `2N - k` only covers $$N < k \le 2N$$ (for $$N = 256$$, up to $$k = 512$$). **As soon as $$k$$ rises past $$2N$$ (from `513` up to `4096`), `2N - k` goes negative and can no longer index `C[0 .. N]` directly.**
+
+To handle arbitrarily large $$k$$, check what happens each time $$k$$ advances by a full block of $$2N$$: at every half-integer `j + 0.5`, the angle increases by $$\frac{\pi}{N}\cdot 2N\cdot(j + 0.5) = 2\pi j + \pi$$—again whole turns plus $$\pi$$, flipping the cosine's sign once. So we first reduce `r = k % (2 * N)` into `[0, 2N)`, reflect `r > N` to `2N - r` via Section 3.1, and XOR the two sign-flip conditions:
+
+- For $$k \in [2N, 3N]$$ (e.g. `k = 14` at $$N = 6$$): crossing $$2N$$ once flips the sign while `r = 2 ≤ N` needs no reflection, giving `-C[2]`;
+- For $$k \in [3N, 4N]$$ (e.g. `k = 22`): crossing $$2N$$ flips once and reflecting `r = 10 > N` flips a second time, canceling back to `+C[2]`.
+
+![Advancing frequency by 2N flips sign once, forming a full 4N cycle with band signs +, -, -, +](/assets/img/pllm/blog/assets/14-fold-2-period.gif){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
+
+Signs repeat every $$4N$$ steps as `+`, `−`, `−`, `+`. Combining Section 2's 1D `rfft` with integer folding gives all 10 lines of `VideoWorkload.encode`—1D vectors throughout, static tensor shapes, ready for CUDA Graph capture:
 
 ```python
 n = signal.numel()
@@ -372,49 +447,44 @@ projection = coefficients.index_select(0, folded)
 delta = gain * torch.tanh(torch.where(negative, -projection, projection) / n**0.5)
 ```
 
-That answers our first question: why the $$(H, N)$$ matrix disappears and VRAM shrinks by 565×. That still leaves the second mystery from the opening: **given the exact same math, why did deleting the matrix also improve FP32 accuracy by 3,000×?**
+That completes the 565× memory drop. One question from Section 0 remains: **both snippets compute the exact same real-valued formula—why is the matrix-free `float32` code nearly three thousand times more accurate?**
 
 ---
 
-## 4. Why Deleting the Matrix Improves Accuracy by 3,000×
+## 4. Why Deleting the Matrix Is More Accurate: Where Do `float32`'s 23 Mantissa Bits Go?
 
-Single-precision `float32` provides only 23 mantissa bits. The direct formula `cos((pi/N) * k * (j + 0.5)) @ signal` feeds large raw radian angles straight into `cos()`.
+An IEEE 754 `float32` number has **23 binary mantissa bits** (roughly 7 decimal significant digits), and the gap between two adjacent representable floats near a given magnitude is **1 ULP** (_Unit in the Last Place_).
 
-### 4.1 Low frequencies look fine; mid frequencies begin losing bits
+Because $$\cos(\theta)$$ repeats every $$2\pi$$, only the **fractional angle** left after stripping whole turns determines the output; integer turn counts carry zero angle information. When an unreduced angle $$\theta$$ spanning thousands of turns is stored directly in `float32`, the upper mantissa bits must encode which thousandth turn the angle is on, leaving far fewer bits for the fractional angle and widening `1 ULP`.
 
-Compare `k = 1` and `k = 256` on the two dials and the 23-bit mantissa bars underneath:
+### 4.1 Why small unit tests never catch the error
 
-![At k=1 both sides keep 23/23 bits; at k=256 direct cos spends 9 bits counting 128 full turns, leaving 14/23 bits](/assets/img/pllm/blog/assets/14-ulp-1-low-mid.gif){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
+Codex's definition-style code evaluates `cos((pi/N) * k * (j + 0.5))` on raw unreduced angles. At `k = 1` (at most half a turn), the integer turn count is zero and all 23 mantissa bits represent fractional angle—which is why a small `N = 16` test passes cleanly. By `k = 256` (up to 128 full turns, magnitude near $$2^9\text{ rad}$$), encoding whole turns already consumes 9 upper mantissa bits, leaving 14 bits for fractional phase.
 
-At `k = 1` (`0.5 turns`), both sides keep `23/23 bit` and the needle moves smoothly—which is why small unit tests rarely reveal the precision loss in direct `cos`. At `k = 256` (`128 turns`), the left dial spends `9b turns` in red just storing whole revolutions, leaving `14/23 bit` for the real fractional angle and bringing discrete ticks into view.
+![At k=1 all 23 mantissa bits represent phase, whereas at k=256 (128 turns) direct cos spends 9 mantissa bits on whole turns](/assets/img/pllm/blog/assets/14-ulp-1-low-mid.gif){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
 
-### 4.2 At realistic width `k = 8192`, only 8 bits remain
+### 4.2 At `k = 8192`: whole turns consume 15 of the 23 mantissa bits
 
-Scale up to `k = 8192` ($$j = 4095$$), and the raw angle reaches $$\theta \approx 25{,}733\text{ rad} \in [2^{14}, 2^{15})$$. The spacing between adjacent `float32` numbers (1 ULP) degrades to:
+At hidden width `k = 8192` ($$j = 4095$$), the raw angle reaches $$\theta \approx 25{,}733\text{ rad}$$ (**4,095 full turns**, in $$[2^{14}, 2^{15})$$). Fifteen of the 23 mantissa bits go to counting whole turns, leaving only **8 bits of effective angle precision** and coarsening `1 ULP` to:
 
 $$\text{ULP}(25{,}733) = 2^{14 - 23} = 2^{-9} \approx 0.00195\text{ rad} \approx 0.11^\circ$$
 
-Watch the contrast between both sides at `k = 8192`:
+Each `cos()` evaluation then carries ~$$10^{-3}$$ phase-truncation error; summing $$N = 4{,}096$$ perturbed terms sequentially in a matrix multiply scales random error by $$\sqrt{4096} = 64$$, reaching $$0.002 \times 64 / \sqrt{2} \approx 0.09$$—matching the observed `0.1`-scale drift. _(Even reducing indices modulo $$2N$$ before calling `cos` on the 2D matrix would still incur `256 MiB` of VRAM, $$O(HN)$$ work, and $$O(N)$$ sequential summation rounding.)_
 
-![At k=8192 with 4095 turns, direct cos wastes 15 bits leaving 8/23 bits and coarse needle jumps, while rfft stays at 23/23 bits in Quadrant I](/assets/img/pllm/blog/assets/14-ulp-2-high.gif){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
+![At k=8192 (4095 turns), direct cos retains only 8 effective phase bits, whereas mirrored rfft stays in Quadrant I with all 23 mantissa bits](/assets/img/pllm/blog/assets/14-ulp-2-high.gif){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
 
-Fifteen red bits go solely to counting four thousand full spins, leaving only `8/23 bit` for the real phase angle so the needle jumps across coarse ticks. Summing $$N = 4,096$$ terms carrying $$\sim 10^{-3}$$ phase noise scales by $$\sqrt{4096} = 64$$, giving $$0.002 \times 64 / \sqrt{2} \approx 0.09$$—matching the measured `0.113` below.
+The 1D mirrored `rfft` version avoids both losses while dropping the matrix:
 
-On the right, `rfft` keeps its precision for three reasons:
-
-- Every explicit `phase` angle remains in Quadrant I $$[0, \frac{\pi}{2}]$$ (`0 turns`), keeping all `23/23 bit` active for the real angle.
-- Frequencies above $$N$$ fold via exact integer modulo with zero angle error.
-- Cooley-Tukey's $$\log_2(2N)$$ pairwise butterfly tree yields $$O(\log N \cdot \varepsilon)$$ summation error instead of $$O(N\varepsilon)$$ linear accumulation.
-
-Together, these effects open a three-order-of-magnitude gap. Let's check the measured numbers across grid sizes and provide a 20-line script to reproduce them.
+- **Zero mantissa bits wasted on full turns**: Every explicit half-step angle $$\phi_k = \frac{\pi k}{2N}$$ in Section 2 stays at or below $$90^\circ$$ (0 whole turns, all 23 mantissa bits active), and rows $$k > N$$ in Section 3 strip whole periods via exact integer modulo `k % (2 * n)` before touching floating point.
+- **Pairwise tree summation**: FFT's butterfly tree adds elements in balanced pairs across $$\log_2(2N)$$ levels, keeping rounding growth at $$O(\log N)$$ rather than $$O(N)$$.
 
 ---
 
-## 5. Measurements and a 20-Line Repro Script
+## 5. Measurements and 20-Line Reproduction Script
 
-Comparing both native `float32` implementations against `float64` reference values gives the full table:
+Measured memory footprint and max absolute `float32` error against a `float64` reference across grid sizes:
 
-![Measured log-scale VRAM bars and G=32 full-spectrum FP64 error curves](/assets/img/pllm/blog/assets/14-no-matrix-fig5.svg){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
+![Log-scale VRAM comparison across grid sizes and G=32 full-spectrum FP64 error curves](/assets/img/pllm/blog/assets/14-no-matrix-fig5.svg){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
 
 | Grid $$G$$ | Length $$N$$ | Hidden $$H$$ | Direct `cos` Max Err | Mirrored `rfft` Max Err | Accuracy Gain | Dense Matrix | `rfft` Buffer | VRAM Compression |
 | ---------- | ------------ | ------------ | -------------------- | ----------------------- | ------------- | ------------ | ------------- | ---------------- |
@@ -423,7 +493,7 @@ Comparing both native `float32` implementations against `float64` reference valu
 | `32`       | `4,096`      | `4096`       | `6.83 × 10⁻²`        | **`3.18 × 10⁻⁵`**       | **2,148×**    | `64.0 MiB`   | `0.125 MiB`   | **512×**         |
 | `64`       | `16,384`     | `4096`       | `1.46 × 10⁻¹`        | **`5.14 × 10⁻⁵`**       | **2,837×**    | `256.0 MiB`  | `0.453 MiB`   | **565×**         |
 
-The green curve on the right is mirror-symmetric across `N = 4096` (`1.746 × 10⁻⁵` in both `k ∈ [1..1024]` and `k ∈ [7169..8192]`), matching Section 3's integer folding, and reaches **6,490×** lower error in the highest frequency band. The 20-line script below reproduces these numbers directly:
+Across the $$G = 32$$ ($$N = 4{,}096, H = 8{,}192$$) spectrum, the mirrored `rfft` error profile is symmetric around folding point `N = 4096` (`1.746 × 10⁻⁵` across both `k ∈ [1..1024]` and `k ∈ [7169..8192]`), confirming Section 3's integer folding and reaching **6,490×** lower error at the top frequency band. Run these 20 standalone lines to reproduce:
 
 ```python
 import math, torch
@@ -451,15 +521,15 @@ print("dense max err:", (dense32.double() - ref64).abs().max().item())
 print("rfft  max err:", (rfft32.double() - ref64).abs().max().item())
 ```
 
-Bringing the front end from $$O(HN)$$ VRAM down to $$O(N + H)$$ memory and $$O(N \log N)$$ compute lets a video byte-stream model feed real-time frame features straight into vanilla vLLM's static graphs. Often, making a kernel both smaller and more accurate does not require a heavier optimization—just stepping back to look at the underlying geometry and deleting the matrix that did not need to exist.
+Returning to both themes from the opening: on the multimodal input side, skipping RGB decompression and projecting bitstream macroblock statistics directly avoids data movement that adds zero new information; and on the operator side, when Codex hands you a memory-hungry "definition-style" PyTorch broadcast, take a moment to unpack the symmetry and periodicity inside the formula before writing custom CUDA kernels—often, reassembling existing 1D primitives makes that big intermediate matrix unnecessary from the start.
 
 ---
 
 ### Codebase Map
 
-Corresponding video byte-stream implementation in [LinesHogan/pLLM](https://github.com/LinesHogan/pLLM) (`v0.6.0`):
+Corresponding reference implementation in [LinesHogan/pLLM](https://github.com/LinesHogan/pLLM) (`v0.6.0`):
 
-- **Mirrored `2N`-point `rfft` projection & block-feature extraction**: `pllm/workloads/video.py` (`VideoWorkload.encode`, `frame_features`)
+- **Mirrored `2N`-point `rfft` projection & bitstream block-feature example**: `pllm/workloads/video.py` (`VideoWorkload.encode`, `frame_features`)
 - **Streaming video session tests**: `test/gpu/features/test_video_session.py`
 
 </div>

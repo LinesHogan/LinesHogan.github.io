@@ -2,7 +2,7 @@
 layout: post
 title: "为什么 32 个线程块跑赢 9,600 个，跳过 23% 的词却省不下 1 毫秒？连续批处理的带宽配额分析"
 title_en: "Why 32 Thread Blocks Beat 9,600—and Skipping 23% of Tokens Saves Zero Time: Bandwidth and SM Quotas in Continuous Batching"
-date: 2026-12-02 14:27:00 +0800
+date: 2026-11-23 03:27:00 +0800
 description: "建立“外部慢速 PCIe vs 片内 466 MB/层权重流”的双瓶颈模型：推导非抢占式 SM 槽位为何会被 9,600 个查表块塞满饿死矩阵乘，以及部分动态跳层为何省不下时间且暗藏概率分布漂移（系统与架构专栏 · 支持 EN / 中文 一键切换）"
 description_en: 'Two habits learned from single-request scripts—"launch thousands of thread blocks to hide memory latency" and "let easy tokens exit early to save proportional runtime"—both backfire inside... (Systems & Architecture · Bilingual EN / 中文)'
 tags: pllm vllm inference-systems

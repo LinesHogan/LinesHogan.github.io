@@ -2,7 +2,7 @@
 layout: post
 title: "融合 Triton 内核与 PyTorch 原生算子的两次舍入差异：FP16 吸收效应与弱类型标量"
 title_en: "Two Rounding Divergences Between Fused Triton Kernels and Eager PyTorch: FP16 Absorption and Weak-Scalar Promotion"
-date: 2026-12-02 14:47:00 +0800
+date: 2026-11-23 15:47:00 +0800
 description: "从自回归贪婪解码下 1 ULP 误差滚雪球讲起，还原两次 torch.randn 随机单测未能发现的数值分叉：float16 在 2048 处因 ULP = 2.0 把 + 1 吞成 0，以及多卡张量并行 float32 部分和遇上 Python 原生 float 弱类型标量导致的缩放尾数偏差（工程与排障笔记 · 支持 EN / 中文 一键切换）"
 description_en: "Why 1-ULP rounding differences snowball under greedy decoding, and how two minimal inputs ([2048, 0] in float16 and 27.0 * 0.123 on TP > 1 float32 partial sums) exposed IEEE 754 ULP absorption and PyTorch's weakly-typed Python float promotion. (Engineering & Debugging Notes · Bilingual EN / 中文)"
 tags: pllm pytorch triton debugging

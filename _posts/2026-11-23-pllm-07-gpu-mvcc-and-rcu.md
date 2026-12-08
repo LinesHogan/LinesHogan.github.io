@@ -2,7 +2,7 @@
 layout: post
 title: "当上百个在线请求各自边跑边改权重：在 GPU 显存里手搓无锁 MVCC 与异步 RCU"
 title_en: "When a Hundred Live Requests Mutate Weights Concurrently: Building Lock-Free MVCC and Async RCU in GPU Memory"
-date: 2026-12-02 14:23:00 +0800
+date: 2026-11-23 03:23:00 +0800
 description: "深入落地显存多版本状态的五道硬关卡：融合“写时重定向”省掉 AdamW 预拷贝并砍掉 30% 动量显存、用无锁代次账本抓出 ABA 悬空槽、靠两级非阻塞 wait_event 与 abort() 栅栏实现零冗余页回收、跨进程 CUDA IPC 远端凭证隔离、以及五行集合交集划定抢占回滚边界（系统与架构专栏 · 支持 EN / 中文 一键切换）"
 description_en: "Carrying param.add_() in-place weight updates from a single-stream script into a concurrent serving engine triggers four simultaneous failures: frozen CUDA Graph pointers, two-stream torn... (Systems & Architecture · Bilingual EN / 中文)"
 tags: pllm vllm inference-systems

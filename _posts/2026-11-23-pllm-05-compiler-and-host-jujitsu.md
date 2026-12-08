@@ -2,7 +2,7 @@
 layout: post
 title: "从 `assert bs == 1` 到编译态多卡并发：在 `torch.compile` 图里改残差与训快权重"
 title_en: "From `assert bs == 1` to Multi-GPU Compiled Serving: Editing Residuals and Training Fast Weights Inside `torch.compile`"
-date: 2026-12-02 14:25:00 +0800
+date: 2026-11-23 03:25:00 +0800
 description: "一条完整链路打通图内干预与在线快权重训练：借 fused_add_rms_norm 接缝与 data_ptr() 进图、10 行 make_fx 剪掉 61,440 个多余内核、grad → vmap(chunk_size=1) → compile 配 float32 增量破解 99.99% 精度吞没、以及双假图对比自动证明 TP > 1 零通信更新（系统与架构专栏 · 支持 EN / 中文 一键切换）"
 description_en: "Open-source repositories for test-time training (such as In-Place TTT) and activation steering routinely open with assert len(input_ids) == 1—because dropping single-request research hooks... (Systems & Architecture · Bilingual EN / 中文)"
 tags: pllm vllm inference-systems

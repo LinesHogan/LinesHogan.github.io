@@ -2,7 +2,7 @@
 layout: post
 title: "`h - h.mean(dim=0)` 一行错都不报，却会让多租户推理串味：把连续批处理调度变成可测数据"
 title_en: "`h - h.mean(dim=0)` Throws Zero Errors While Leaking Prompts Across Tenants: Turning Batch Schedules into Testable Data"
-date: 2026-12-02 14:20:00 +0800
+date: 2026-11-23 03:20:00 +0800
 description: "用零字节 meta 追踪拦截隐式同步，将连续批处理压缩为静态整数三元组（Schedule-as-Data）；配合分块/抢占不变性、百万加盐蜕变测试与单行 return None 抢占注入，两秒内在笔记本 CPU 上抓出跨租户泄密（系统与架构专栏 · 支持 EN / 中文 一键切换）"
 description_en: "Ask a coding agent to center hidden states inside an inference hook, and h - h.mean(dim=0, keepdim=True) will sail past strict type checks, single-request unit tests, and CUDA Graph... (Systems & Architecture · Bilingual EN / 中文)"
 tags: pllm vllm inference-systems

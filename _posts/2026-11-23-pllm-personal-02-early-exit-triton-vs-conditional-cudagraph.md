@@ -2,7 +2,7 @@
 layout: post
 title: "不重录 CUDA Graph 实现动态切层：条件子图、掩码求值与早退 Triton 内核的比较"
 title_en: "Dynamic Layer Switching Without Recapturing CUDA Graphs: Conditional Subgraphs, Masked Evaluation, and Early-Exit Triton Kernels"
-date: 2026-12-02 14:48:00 +0800
+date: 2026-11-23 15:48:00 +0800
 description: "推理服务完成分档 CUDA Graph 预热捕获后，如何在不卡顿十余秒重录整套静态图的前提下实时切换激活干预或 LoRA 目标层？对比条件子图的工作区显存膨胀、torch.where 的无效 HBM 带宽消耗与片上 L2 标量早退 + 原地累加方案，并复盘 rank > 256 兜底分支里一行 bool(mask.any()) 打碎图捕获的原因（工程与排障笔记 · 支持 EN / 中文 一键切换）"
 description_en: "How to switch active steering or LoRA layers live without freezing traffic for 10 seconds to recapture bucketed CUDA Graphs—comparing conditional graph workspace bloat, torch.where HBM traffic, and L2 early-exit Triton kernels, plus a bool(mask.any()) stream-capture crash in a rank > 256 fallback. (Engineering & Debugging Notes · Bilingual EN / 中文)"
 tags: pllm pytorch triton debugging
