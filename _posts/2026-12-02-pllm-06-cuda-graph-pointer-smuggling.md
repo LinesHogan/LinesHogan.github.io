@@ -2,7 +2,7 @@
 layout: post
 title: "图是死的，表是活的：怎么在冻结的 CUDA Graph 里偷渡动态指针？"
 title_en: "Dead Graphs, Live Tables: Smuggling Dynamic Pointers and Autograd Inside Frozen CUDA Graphs"
-date: 2026-11-23 03:24:00 +0800
+date: 2026-12-02 16:24:00 +0800
 description: "借用无绑定描述符表（Bindless Descriptor Table）与空位吸收槽建模静态图动态寻址，展示如何把外部搬家张量的裸指针当成 int64 填表并在 Triton 内还原，以及从流捕获视角隔离预热写入、跨流 GC 与纯函数编译器克隆冲突（系统与架构专栏 · 支持 EN / 中文 一键切换）"
 description_en: "Serving engines capture decode steps into static CUDA Graphs to eliminate CPU launch overhead, freezing every kernel's tensor shapes and entry base addresses at capture time (Systems & Architecture · Bilingual EN / 中文)"
 tags: pllm vllm inference-systems

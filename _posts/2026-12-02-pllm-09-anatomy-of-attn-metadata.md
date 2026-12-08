@@ -2,7 +2,7 @@
 layout: post
 title: "Continuous Batching 下的行坐标还原：实测 vLLM `attn_metadata` 与图内零同步反解"
 title_en: "Reconstructing Token Coordinates Under Continuous Batching: Probing vLLM's `attn_metadata` and Sync-Free In-Graph Inversion"
-date: 2026-11-23 03:21:00 +0800
+date: 2026-12-02 16:21:00 +0800
 description: "示范如何用 5 步最小混批探针与单请求 MSE 对账测清 attn_metadata 的真实语义；从 CSR 行偏移出发推导图内零同步 searchsorted 坐标还原、边界夹紧抽页与 slot_mapping = -1 读写控制，并划分与上游三整数路由的职责边界（系统与架构专栏 · 支持 EN / 中文 一键切换）"
 description_en: "Under continuous batching, the engine flattens all active requests into one 1D tensor [N_pad, H] (Systems & Architecture · Bilingual EN / 中文)"
 tags: pllm vllm inference-systems

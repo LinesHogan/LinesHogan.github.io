@@ -2,7 +2,7 @@
 layout: post
 title: "PagedAttention 之后：用统一的张量状态层（PTTS）承接推理期算法"
 title_en: "Beyond PagedAttention: Unifying Stateful Inference Algorithms on One Tensor State Layer (PTTS)"
-date: 2026-11-23 15:19:00 +0800
+date: 2026-12-02 16:19:00 +0800
 description: "对比 PagedAttention 专管的一维序列块表与非 KV 推理期算法的多样状态需求；拆解 PTTS 如何用整字段固定基地址槽池、整数槽号版本根与因果读写划分统一瞬态探针、多租户引导/LoRA、在线学习、分块快权重零拷贝沿用与运行时免重录动态切层（系统与架构专栏 · 支持 EN / 中文 一键切换）"
 description_en: "PagedAttention turned append-only KV caches into clean block tables, yet it models only one state geometry: fixed per-token slices growing along the sequence axis (Systems & Architecture · Bilingual EN / 中文)"
 tags: pllm vllm inference-systems
