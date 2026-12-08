@@ -55,12 +55,12 @@ related_posts: true
 
 为了验证这个判断，我们对 12 个基准上报告的最大涨幅做了两项对照审计：
 
-1. **一句话测试（The One-Rule Test）**：进化出来的 Skill 或 Prompt 动辄写满几十条指令。我们先用 LLM 辅助筛选，再对照评测器源码逐条人工核对，从中只抽出**一句话**，原封不动地拼在未进化的 Baseline 后面，其余一字不改；
+1. **一句话测试（The One-Rule Test）**：进化出来的 Skill 或 Prompt 动辄写满几十条指令。我们先用 LLM 辅助筛选，再对照评测器源码逐条人工核对，从中只抽出**一句话**，直接拼在未进化的 Baseline 后面，其余内容保持不变；
 2. **修复评估测试（Repaired Evaluation）**：把评测脚本里偏离基准原意的问题修好——比如恢复官方公式重算、把严格字符串匹配换成语义等价判分、核查题目里的泄露或残缺项——然后拿同一批进化产物重新测分。
 
 ![一句话复现与修复评估后的涨幅对比](/resolution-hypothesis/assets/gain_ledger.png){: style="display: block; max-width: 100%; width: auto; height: auto; max-height: 620px; margin: 1.5rem auto; object-fit: contain; border-radius: 8px;" }
 
-跑出来的数字整齐得有点不好意思：在全部 27 个原涨幅超过 $$3\text{ pp}$$ 的“模型-基准”对里，**只往 Baseline 后面补这一句话，就复现了完整进化算法中位数 90% 的涨幅**（图 3a）；而修好评测器问题后，**中位涨幅从 17.6 pp 降到了 0.8 pp**（图 3b）。哪怕在修复后的评测器上从头重跑进化，原本二三十分的涨幅再也没有出现。
+跑出来的数字整齐得有点不好意思：在全部 27 个原涨幅超过 $$3\text{ pp}$$ 的“模型-基准”对里，**只往 Baseline 后面补这一句话，就复现了完整进化算法中位数 90% 的涨幅**；而修好评测器问题后，**中位涨幅从 17.6 pp 降到了 0.8 pp**。哪怕在修复后的评测器上从头重跑进化，原本二三十分的涨幅再也没有出现。
 
 ---
 
@@ -74,7 +74,7 @@ related_posts: true
 
 按直觉，既然修好评测器后这条规则仍有 $$+6\text{ pp}$$ 的收益，从头重跑进化应该还能学会它。
 
-然而事实并非如此。把验证集规模拆解清楚就能直观理解：验证集共 39 道题，$$+6\text{ pp}$$ 折算下来只有 **2 到 3 道题**的差距，刚好落进单次评估的随机噪声里。于是同一条规则出现了截然不同的命运：在旧评测器下（收益 $$30\text{ pp}$$），8 次独立运行全部学会并留住了这一行为（8/8）；换到修复后的评测器下（收益 $$6\text{ pp}$$），12 次重跑里有一半曾在中间轮次提议过这句话，但走到最后留下来并照着执行的，只剩 **2 次**（2/12）。一模一样的一条规则，值 $$30\text{ pp}$$ 时次次都能被接住，降到 $$6\text{ pp}$$ 就被噪声淹没——分辨率决定进化能留住什么，这是最直接的对照。
+然而事实并非如此。把验证集规模拆解清楚就能直观理解：验证集共 39 道题，$$+6\text{ pp}$$ 折算下来只有 **2 到 3 道题**的差距，刚好落进单次评估的随机噪声里。于是同一条规则出现了截然不同的命运：在旧评测器下（收益 $$30\text{ pp}$$），8 次独立运行全部学会并留住了这一行为（8/8）；换到修复后的评测器下（收益 $$6\text{ pp}$$），12 次重跑里有一半曾在中间轮次提议过这句话，但走到最后留下来并照着执行的，只剩 **2 次**（2/12）。同样一条规则，值 $$30\text{ pp}$$ 时次次都能被接住，降到 $$6\text{ pp}$$ 就被噪声淹没——分辨率决定进化能留住什么，这是最直接的对照。
 
 **再看 LiveMathematicianBench：模型不肯走捷径，进化就学着去做思想工作。** LiveMathematicianBench 把最新 arXiv 数学论文的定理改写成了五选一选择题。核对数据时我们发现一个构建巧合：全部 177 道题里，有 85 道包含一个选项——“其余选项中有一个是正确的，但可以证明一个更强的结果（stronger result）”。只要这个选项出现，它 100% 是标准答案（测试集 106 道题里占 46 道）。
 
@@ -149,7 +149,7 @@ To test that reading, we ran two controlled checks across the largest reported g
 
 ![Comparison of reported gains vs. one-rule baseline recovery and repaired evaluation](/resolution-hypothesis/assets/gain_ledger.png){: style="display: block; max-width: 100%; width: auto; height: auto; max-height: 620px; margin: 1.5rem auto; object-fit: contain; border-radius: 8px;" }
 
-The numbers lined up almost too neatly. Across all 27 model–benchmark pairs with an original gain above $$3\text{ pp}$$, **appending that one sentence to the baseline recovered a median 90% of the full evolutionary gain** (Fig. 3a). Once the graders were repaired, **the median gain dropped from 17.6 pp to 0.8 pp** (Fig. 3b). Re-running evolution from scratch under the repaired graders did not bring those jumps back.
+The numbers lined up almost too neatly. Across all 27 model–benchmark pairs with an original gain above $$3\text{ pp}$$, **appending that one sentence to the baseline recovered a median 90% of the full evolutionary gain**. Once the graders were repaired, **the median gain dropped from 17.6 pp to 0.8 pp**. Re-running evolution from scratch under the repaired graders did not bring those jumps back.
 
 ---
 

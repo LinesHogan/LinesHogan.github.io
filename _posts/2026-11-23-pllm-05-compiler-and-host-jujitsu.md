@@ -1,10 +1,10 @@
 ---
 layout: post
-title: "从 `assert bs == 1` 到编译态多卡并发：在 `torch.compile` 图里改残差与训快权重"
-title_en: "From `assert bs == 1` to Multi-GPU Compiled Serving: Editing Residuals and Training Fast Weights Inside `torch.compile`"
+title: "在 `torch.compile` 与多卡 TP 中并发执行残差干预与快权重更新：找准动态意图与静态图的接缝"
+title_en: "Concurrent Residual Interventions and Fast-Weight Updates Under `torch.compile` and Tensor Parallelism: Finding the Seam Between Dynamic Intent and Static Graphs"
 date: 2026-11-23 03:25:00 +0800
 description: "一条完整链路打通图内干预与在线快权重训练：借 fused_add_rms_norm 接缝与 data_ptr() 进图、10 行 make_fx 剪掉 61,440 个多余内核、grad → vmap(chunk_size=1) → compile 配 float32 增量破解 99.99% 精度吞没、以及双假图对比自动证明 TP > 1 零通信更新（系统与架构专栏 · 支持 EN / 中文 一键切换）"
-description_en: "Open-source repositories for test-time training (such as In-Place TTT) and activation steering routinely open with assert len(input_ids) == 1—because dropping single-request research hooks... (Systems & Architecture · Bilingual EN / 中文)"
+description_en: "Open-source Test-Time Training (In-Place TTT) and activation steering scripts routinely hardcode assert len(input_ids) == 1 (Systems & Architecture · Bilingual EN / 中文)"
 tags: pllm vllm inference-systems
 categories: systems
 blog_track: systems
@@ -19,7 +19,7 @@ pllm_badge_en: "Deep Dive · Compiled Fast Weights"
 related_posts: true
 ---
 
-<div class="zine-dispatch" data-title-zh="从 `assert bs == 1` 到编译态多卡并发：在 `torch.compile` 图里改残差与训快权重" data-title-en="From `assert bs == 1` to Multi-GPU Compiled Serving: Editing Residuals and Training Fast Weights Inside `torch.compile`" data-desc-zh="一条完整链路打通图内干预与在线快权重训练：借 fused_add_rms_norm 接缝与 data_ptr() 进图、10 行 make_fx 剪掉 61,440 个多余内核、grad → vmap(chunk_size=1) → compile 配 float32 增量破解 99.99% 精度吞没、以及双假图对比自动证明 TP &gt; 1 零通信更新（系统与架构专栏 · 支持 EN / 中文 一键切换）" data-desc-en="Open-source repositories for test-time training (such as In-Place TTT) and activation steering routinely open with assert len(input_ids) == 1—because dropping single-request research hooks... (Systems &amp; Architecture · Bilingual EN / 中文)">
+<div class="zine-dispatch" data-title-zh="在 `torch.compile` 与多卡 TP 中并发执行残差干预与快权重更新：找准动态意图与静态图的接缝" data-title-en="Concurrent Residual Interventions and Fast-Weight Updates Under `torch.compile` and Tensor Parallelism: Finding the Seam Between Dynamic Intent and Static Graphs" data-desc-zh="一条完整链路打通图内干预与在线快权重训练：借 fused_add_rms_norm 接缝与 data_ptr() 进图、10 行 make_fx 剪掉 61,440 个多余内核、grad → vmap(chunk_size=1) → compile 配 float32 增量破解 99.99% 精度吞没、以及双假图对比自动证明 TP &gt; 1 零通信更新（系统与架构专栏 · 支持 EN / 中文 一键切换）" data-desc-en="Open-source Test-Time Training (In-Place TTT) and activation steering scripts routinely hardcode assert len(input_ids) == 1 (Systems &amp; Architecture · Bilingual EN / 中文)">
   <a class="zine-pill-link" data-i18n-zh="pLLM 项目主页与文档 →" data-i18n-en="pLLM Project &amp; Docs →" href="/pllm/">pLLM 项目主页与文档 →</a>
   <a class="zine-pill-link" data-i18n-zh="全部博客分类索引 →" data-i18n-en="Blog Categories →" href="/blog/">Blog Categories →</a>
 </div>
@@ -28,119 +28,160 @@ related_posts: true
 
 <div class="zine-tldr" markdown="1">
 
-**TL;DR：** 许多测试时训练（如 In-Place TTT）与激活干预的开源仓库在入口处写着 `assert len(input_ids) == 1`——因为一旦放进开启了 `torch.compile`、CUDA Graph 与多卡张量并行（TP）的生产引擎，原厂算子融合、Dynamo 常量烘焙、跨请求批处理与 `bfloat16` 精度吞没会连环报错或掉速。本文顺着把这类算法推进生产引擎的完整链路，拆解四步一脉相承的图内借力方案：借 `fused_add_rms_norm` 接缝与常驻张量 `data_ptr()` 进图、用 10 行 `make_fx` 剪除 61,440 个多余内核、用 `grad → vmap(chunk_size=1) → compile` 与 `float32` 增量破解并发求导与精度吞没，最后用两张假张量计算图对比自动证明多卡 `TP > 1` 零通信更新。
+**TL;DR：** 测试时训练（In-Place TTT）与激活引导的开源实现，常在入口硬编码 `assert len(input_ids) == 1`。这并非算法无法并行，而是动态研究代码与静态编译引擎存在结构性冲突。只要沿编译器既有的不变量切开四道接缝，就能在不分叉 vLLM、不写 C++/CUDA 内核的前提下跑通并发。在残差层，用 `fused_add_rms_norm` 的双输入接缝配合 `make_fx` 尾加法剪枝，可消除 61,440 个额外内核（恢复 99.5% 吞吐）。在快权重层，`grad → vmap(chunk_size=1) → compile` 锁住了跨 batch 确定性。独立的 `float32` 增量缓冲则避免 99.998% 的更新被 `bfloat16` 吞没。在多卡层，启动期对比全局与分片双 `FakeTensor` 图，可静态拦截破坏 `TP > 1` 零通信等价性的跨维收缩。
 
 </div>
 
 > **系统与架构专栏（5/14 · 极客拆解 · 编译图与快权重）** · [pLLM 项目主页与文档](/pllm/) · [全站博客分类目录](/blog/) · [GitHub 原文 ↗](https://github.com/LinesHogan/pLLM/blob/main/blog/zh/05-compiler-and-host-jujitsu.md)
 
-翻开不少前沿推理期算法——比如把选定层 MLP 的下投影矩阵 `down_proj` 当成在线“快权重（Fast Weights）”、每攒够一段上下文就做一次外积更新的 In-Place TTT，或是逐请求动态加减方向向量的激活引导——它们的官方开源代码在推理入口处往往写着同一行断言：
+推理期自适应算法正在把推理从“只读前向”推向“边算边改”。In-Place TTT 会把 MLP 的 `down_proj` 当作每请求快权重，每攒够一段上下文就在线更新。激活引导则会按请求在残差流上动态叠加方向向量。
+
+但翻开这些项目的参考代码，入口处往往躺着同一行断言：
 
 ```python
 assert len(input_ids) == 1, "only support bs=1 for inference"
 ```
 
-作者不是不想支持并发，而是只要试着把单请求脚本搬进开启了 `torch.compile` 与 CUDA Graph 的生产级 vLLM 引擎，就会迎头撞上四道连环关卡：教科书里独立的残差 `+` 号在图里消失了；传进编译图的会话编号被固化成常量导致多实例串台；哪怕只挂一行恒等加法也会凭空多出几万个碎内核；等到真正按批次并发更新线性层快权重时，还会同时撞上 `bfloat16` 把 99.99% 的更新量舍入归零、以及多卡切分（`TP > 1`）悄悄算错梯度的暗坑。
+我们想让算法作者直接用普通 PyTorch 写干预与快权重逻辑。同时，这套代码还要跑在生产引擎的 continuous batching、`torch.compile`、CUDA Graph 与多卡张量并行（`TP > 1`）上。可每次尝试最直观的写法，编译器和运行时都会立刻反噬。
 
-不拉取引擎源码分支、也不手写定制 C++/CUDA 算子，怎么一关一关把这条链路打通？核心思路只有一条：**先读懂编译器和宿主算子现有的融合边界与代数不变量，把自定义代码变成它们原本就擅长处理的形状。**
+这些反噬表面上像四个互不相干的坑，本质上指向同一个设计问题：**动态的用户意图，究竟该在什么接缝上接入编译器的静态图？**
 
----
-
-第一关：**在编译图里找回消失的 `+` 号，并带着外部会话穿过 `custom_op` 边界。**
-
-在教科书里，Transformer 子层结尾是 `x = x + sublayer(norm(x))`；但打印出 vLLM 的真实计算图，从头找到尾也找不到那个独立的 `+` 号。为了省掉一次全隐藏层宽度的显存读写往返，vLLM 把“上一子层的残差相加”直接融进了**下一子层开头**的 `fused_add_rms_norm` C++ 内核里：
-
-![教科书层间结构与 vLLM 真实 2L + 1 处 fused_add_rms_norm 接缝对比](/assets/img/pllm/blog/assets/05-compiler-and-host-jujitsu-fig1-zh.svg){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
-
-起初这像是一扇锁死的门，换个角度看却替我们标出了全模型最规整的挂载接缝：正因为上一子层没自己做加法，走到下一个 Norm 门口时，**分支输出 `branch` 与主干残差 `residual` 恰好完好无损地同时交到了这里**。只要没有被声明改写的层，原厂 Norm 连碰都不碰，零额外开销。
-
-找准了位置，怎么把自定义 Python 会话逻辑塞进 `torch.compile` 而不触发断图（graph break）？在 `0.5B` 模型 32 并发测试上，图外逐请求回调只能跑 `4,258 tok/s`，进图后能跑到 `12,174 tok/s`，断图会直接丢掉三分之二的吞吐。标准通行证是注册 `@torch.library.custom_op` 不透明算子，但它的签名严禁传自定义 Python 对象，只收 `Tensor` 与基础标量（`int`、`float`）。
-
-如果建一个全局字典 `_SITES[session_id]`、传整数 `session_id: int` 进去查表，单实例跑着好好的，一旦同一进程关掉旧引擎再起第二个同结构引擎，激活值就会串台——因为 Dynamo 会把一切非 `Tensor` 的 `int` 参数当成**编译期常量烘焙进 AOT 代码缓存**，第二个引擎命中缓存后依然在硬读 `_SITES[1]`！
-
-![Dynamo 对 custom_op 整数常量与张量物理地址参数的两种编译处理](/assets/img/pllm/blog/assets/05-compiler-and-host-jujitsu-fig2-zh.svg){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
-
-顺着编译器的规矩借力：每个引擎会话启动时本来就持有一张常驻显存的路由索引张量 `reads[0]`，会话存活期间显存分配器绝不会把这块物理地址分给别人。直接拿 `reads[0].data_ptr()` 当 `_SITES` 字典的键，动态会话身份就合法穿过了静态编译图；反倒是标记“模型里第几个钩子”的拓扑序号 `hook: int` 真是静态常量，正好让 Dynamo 烘焙进去省掉传参开销。（顺带一提，单进程反复启停引擎时，vLLM 注册进 `torch._dynamo.convert_frame._bytecode_hooks` 的闭包从不清理，会把整座编译模型死死钉在显存里；在会话关闭时对钩子集合与 `CleanupManager` 做一次快照差集清理，几十 GB 显存才能干净退回。）
+如果不分叉 vLLM 源码，也不维护定制 C++/CUDA 扩展，唯一的出路就是顺着编译器与宿主算子的既有不变量去切分边界。下面按从层间激活到层内权重、从单卡到多卡的顺序，依次拆解这四道接缝。
 
 ---
 
-第二关：**先测零数学底噪——为什么一行恒等 `return x + y` 凭空多出了 61,440 个内核？**
+## 一、进入编译图：`fused_add_rms_norm` 元组接缝与动态会话句柄
 
-进了图之后别急着写复杂算法，养成一个好习惯：**先挂一个什么都不改的恒等函数 `def identity(x, y): return x + y`，测一测纯框架过路费。**
+第一道矛盾出现在最基础的问题上：用户的残差干预函数，该挂在模型的哪里？
 
-在 `Qwen2.5-0.5B` 生成 8,192 个词的基准上，这行空转代码竟然让总吞吐掉到了原生的 **65.8%**！打开剖析器数了一遍 GPU 发射的内核总数：原生跑完发射 `104,837` 个内核，挂上 `return x + y` 后暴涨到了 `166,277` 个——凭空多出 **61,440 个小内核**：
+教科书里的 Transformer 在每个子层末尾都有一次独立加法：`x = x + sublayer(norm(x))`。但在 vLLM 的真实执行图中，这个独立 `+` 节点并不存在。为省去每子层一次 HBM 读写往返，vLLM 推迟了上一子层的残差加法。它直接被融合进**下一子层开头**的 `fused_add_rms_norm` C++ 内核。
 
-- `37,119` 个 `memcpy` 与 `12,240` 个 `direct_copy`（进出算子端口时多余的临时缓冲搬运）；
-- `12,288` 个端口预清零（几微秒后就会被覆盖的礼貌性 `zero_`）；
-- `12,288` 个独立的 `bfloat16` 加法内核——原本 `fused_add_rms_norm` 在寄存器里顺手做完的加法，因为用户写成了返回单个张量 `x + y`，被迫单独发射一次加法写回显存、再读出来做归一化。
+这套融合覆盖全模型 `2L + 1` 处归一化节点，恰好留出一道干净的接口。到达 `fused_add_rms_norm` 入口时，子层输出 `branch` 与主干残差 `residual` 尚未相加。两者仍以双张量元组 `(branch, residual)` 存在。把干预挂在这里，未干预的层就能继续直通原厂内核，零调度成本。
 
-砍掉多余拷贝和清零并不复杂，怎么把那 `12,288` 次独立加法还给原厂融合算子？千万别耍小聪明把任意返回值 `out` 强拆成 `(out - x, x)` 塞回去——我们在对账测试里试过无条件拆分，多出来的一次 `bfloat16` 加减法改变了中间舍入位置，相对 `float32` 黄金参考的最差对数概率误差从原生的 `0.243` 恶化到了 `0.394`。
+![未融合子层边界的两次 HBM 往返与 vLLM 全模型 2L + 1 处 fused_add_rms_norm 未合并双输入元组接缝](/assets/img/pllm/blog/assets/05-fig1.svg){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
 
-既要零额外内核，又要比特级舍入一致，只需在加载期用 `make_fx` 在零显存的假张量（FakeTensor）上追踪一次用户函数，看一眼表达式树的**最外层根节点**是不是加法：
+找准位置后，下一关是如何不触发 Dynamo 断图（graph break）。断图的代价立竿见影。在 `Qwen2.5-0.5B` 的 32 并发基准上，断图退回 CUDA Graph 外部跑 Python 回调只有 `4,258 tok/s`。留在编译图内则可达 `12,174 tok/s`，吞吐相差近三倍。
+
+要留在图内，标准做法是把宿主回调包成不透明的 `@torch.library.custom_op`。但这个接口只接受 `Tensor` 和基础标量（`int`、`float`），不接受 Python 会话对象。直觉做法是传一个整型 `session_id: int`，进算子后再查进程级路由表。
+
+单实例下这招完全正常。可只要在同一进程里关掉第一个引擎、再拉起第二个同架构引擎，激活值就会串台。原因在于 Dynamo 的特化规则：凡是非 `Tensor` 的 `int` 入参，都会被当作**编译期常量**写死进 AOT 缓存。第二个引擎命中缓存后，会继续读取槽位 `1` 的旧会话。
+
+解法在于严格区分“静态拓扑”与“动态实例”。每个引擎会话在启动期本就持有一张常驻显存的路由张量 `reads[0]`。只要会话存活，CUDA 显存分配器就不会把它的物理地址分给别人。
+
+因此，我们把 `reads[0]` 作为 `Tensor` 传入 `custom_op`。运行期直接取其 64 位设备地址 `reads[0].data_ptr()` 去查路由表。这样既复用 AOT 缓存，又实现跨实例隔离。至于层内挂载序号 `hook: int`，它本来就是编译期常量，保留为 `int` 还能省去运行期传参。
+
+顺带一提，同进程反复启停引擎还会暴露另一处显存泄漏。Dynamo 全局字节码钩子里的编译器闭包默认不会卸载，会把已关闭实例的编译图钉在显存里。在会话 `close()` 时对全局钩子做一次启动前后快照差集清理，即可回收这数十 GiB 显存。
+
+![Dynamo 将整型标量入参固化为 AOT 常量导致跨实例碰撞，改用常驻路由张量 data_ptr 物理地址实现动态会话隔离](/assets/img/pllm/blog/assets/05-fig2.svg){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
+
+---
+
+## 二、保住原厂融合：用 `make_fx` 剪除冗余尾加法
+
+留在编译图内只是避免了断图，并不代表保住了算子融合。接入复杂干预之前，先挂一个最简单的恒等函数 `def identity(x, y): return x + y`，测一下纯框架边界成本。
+
+在 `Qwen2.5-0.5B` 生成 8,192 个 token 的基准上，这行恒等代码让吞吐跌到原生 vLLM 的 **65.8%**。GPU 发射的内核数从 `104,837` 暴涨到 `166,277`，平白多出 **61,440** 个小内核：
+
+- `37,119` 个 `memcpy` 与 `12,240` 个 `direct_copy`：来自进出端口的临时缓冲搬运。
+- `12,288` 个 `zero_`：输出端口的预清零，写完马上被覆盖。
+- `12,288` 个独立 `bfloat16` `aten.add`：用户返回了单张量 `x + y`，迫使残差加法落回 HBM，再由 `rms_norm` 重新读出。
+
+端口拷贝和预清零靠复用缓冲即可拿掉，真正的难点是那 `12,288` 次独立加法。我们不该要求算法作者为了迎合融合内核去改写数学表达式。那么，能不能把单张量输出 `out` 强行拆成 `(out - x, x)` 再交给 `fused_add_rms_norm`？
+
+数值对账否决了这个捷径。多出的一次 `bfloat16` 减法与重加法会改变中间舍入位点。序列对数概率相对 `float32` 参考值的最差误差，会从原生的 `0.243` 恶化到 `0.394`。
+
+既要零新增内核，又要保持 `bfloat16` 逐比特一致，就必须在绑定期看清表达式结构，而非在运行期反解数值。我们用 `make_fx` 在零存储的 `FakeTensor` 上追踪一次用户函数。接着检查输出前的**最外层根节点**是不是 `aten.add.Tensor`：
 
 ```python
 body = make_fx(trace, tracing_mode="fake", _allow_non_fake_inputs=True)(samples, arguments)
 output = next(node for node in body.graph.nodes if node.op == "output")
 (tail,) = output.args[0]
 if isinstance(tail, fx.Node) and tail.target == torch.ops.aten.add.Tensor and not tail.kwargs:
-    left, right = tail.args  # 确认形状精度匹配后，剪除末尾加法，把两路操作数直接交还原厂融合算子!
+    left, right = tail.args  # 校验形状与精度匹配后剪除末尾加法，直接输出左右操作数元组
     set_tuple_output(body, output, (left, right))
     body.graph.erase_node(tail)
     body.recompile()
 ```
 
-![make_fx 剪除末尾加法前后的执行流与内核开销对比](/assets/img/pllm/blog/assets/05-compiler-and-host-jujitsu-fig3-zh.svg){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
+![单张量返回迫使独立发射 aten.add 与额外 HBM 往返，make_fx 剪除根节点加法后直接将双操作数元组交回 fused_add_rms_norm](/assets/img/pllm/blog/assets/05-fig3.svg){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
 
-这套十行图手术的边界由原厂 C++ 算子物理写死的入口决定：只要表达式树的**根节点**是加法——不管左右子树里包着多复杂的门控乘法、低秩投影或激活函数（如 `x + gate * silu(y @ W)`，覆盖了绝大多数残差干预写法）——末尾那次全隐藏层加法就会被剪掉，`(left, right)` 原样对接 `fused_add_rms_norm`，`61,440` 个多余内核归零，吞吐回到 **99.5%**（若整张图只剩纯 `x + y`，则直接卸载该层钩子）。只有当根节点本身是非线性变换（如 `tanh(x + y)`）时，才交由独立的 `torch.compile` 把用户数学与端口写出融成单个内核，只多付一趟显存读写。
+这套图变换的边界直接对齐原厂内核契约。只要根节点是同形状、同精度的张量加法，末尾加法就会被剪除。左右操作数 `(left, right)` 会直接送进 `fused_add_rms_norm`。无论子树里藏着门控乘法、低秩投影还是非线性激活（如 `x + gate * silu(y @ W)`），都能命中这条快路径。
+
+实测中，`61,440` 个额外内核全部归零，吞吐回到原生 vLLM 的 **99.5%**。如果追踪图本身就是纯恒等 `x + y`，系统会直接卸载该层钩子。只有当根节点本身是非线性算子（如 `tanh(x + y)`）时，才交由独立 `torch.compile` 融合成单个 Inductor 内核。此时仅多付一次不可避免的 HBM 读写。
 
 ---
 
-第三关：**从层间残差走进线性层内部，拆掉快权重训练的 `assert bs == 1` 与精度吞没陷阱。**
+## 三、去掉快权重的 `assert bs == 1`：锁形状与 FP32 增量隔离
 
-打通了残差边界，再往深走一步就是像 In-Place TTT 那样，在前向传播途中按块（如每 `chunk = 1024` 个词）在线求导或算外积，实时更新每个请求自己那份 `down_proj` 快权重增量 $$\Delta W$$，并让后续词立刻读到新权重。
+残差接缝只改层间激活，模型权重本身依然只读。In-Place TTT 更进一步。它在前向途中每攒够 `chunk = 1024` 个 token，就在线更新每条请求私有的 `down_proj` 快权重。在 `Qwen3-4B` 上，该矩阵形状为 `[2560, 9728]`，更新后须立刻对后续 token 生效。
 
-当批次里同时挤着多个请求时，要把单请求求导函数扩成多请求并发编译图，PyTorch 函数式变换的组合顺序和参数藏着两个易错细节：
+在 continuous batching 下，同一个 batch 里有多条活跃请求会同时触发更新。要把单请求的标量损失求导变成跨请求并发编译图，函数式变换的嵌套顺序与分块参数缺一不可：
 
 ```python
 eager = torch.func.grad(loss)
-# 1. constants (底座大权重) 传 None 零拷贝广播；2. 显式设 chunk_size=1 锁死 GEMM 形状!
+# 1. 冻结底座权重维度传 None 零拷贝广播；2. 显式设定 chunk_size=1 锁定单次 GEMM 行数
 eager = torch.vmap(eager, in_dims=(0, 0, None, 0), chunk_size=1)
 compiled = torch.compile(eager, fullgraph=True, dynamic=False, options={"triton.cudagraphs": False})
 ```
 
-第一，顺序必须是 **`grad` → `vmap` → `compile`**：先在单请求内求标量损失的导数，再用 `vmap` 沿请求维铺开（冻结底座大权重对应的第 3 维设 `None` 零拷贝广播），最后由 `torch.compile` 把整批前反向融成一张图。  
-第二，既然用了 `vmap` 批处理，为什么非要加看似多此一举的 **`chunk_size=1`**？因为一旦用户函数里写了 `x @ base.T`（乘共享冻结底座），不限制 `chunk_size` 就会把 $$B$$ 个请求折进同一次矩阵乘，左矩阵形状从 `[C, H]` 变成 `[B * C, H]`。矩阵行数一变，cuBLAS 的启发式选择器就会换用另一套分块（tile）内核，改变内部 `bfloat16` 累加顺序——导致同一个请求单独跑和跟别人拼批跑时，算出来的梯度在末位比特上发生漂移！加上 `chunk_size=1` 后，每次底座矩阵乘保持 `[C, H]` 原形状，同时仍被外层 `torch.compile` 编在同一张图里，兼顾了融合与跨批次确定性。
+这里卡着两道容易踩空的约束。
 
-跑通了多请求并发，紧接着就会抓到一个更震撼的数值现象。我们在 `Qwen3-4B` 的真实 In-Place TTT 检查点上实测发现：**官方代码直接复制一份 `bfloat16` 底座权重并在上面原地累加更新（$$W \leftarrow \text{BF16}(W + \Delta W)$$），竟然把 99% 以上的梯度更新直接弄丢了！**
+第一是**组合顺序（`grad → vmap → torch.compile`）**。先用 `torch.func.grad` 在单请求内部对掩码标量损失求导，再用 `torch.vmap` 沿请求维向量化。共享只读的底座大权重在 `in_dims` 中传 `None`，实现零拷贝广播。最后由外层 `torch.compile` 将整批前反向编译成单张静态图。
 
-这不是代码写错了，而是迎头撞上了经典的浮点数**大数吃小数（Swamping）**。`bfloat16` 只有 **7 位尾数**（精度台阶约 $$2^{-7} \approx 0.78\%$$）。按原论文设定，每个块的更新矩阵按 Frobenius 范数裁剪到 `1e-5` 量级；我们拿该检查点第 0 层真实的 `down_proj` 权重（共 **24,903,680** 个参数）做了一次精确算术统计：把范数 `1e-5` 的更新直接加在 `bfloat16` 底座权重上，**2,490 万个元素里只有区区 472 个元素的数值发生了改变**——其余 **99.998%** 的更新全因跨不过最小精度台阶被硬件舍入抹平，实际留存下来的更新范数只剩预期值的 **0.97%**！
+第二是**用 `chunk_size=1` 锁住跨 batch 数值确定性**。做 batching 却写 `chunk_size=1` 看似反直觉，实则是为了防住 cuBLAS 的分块漂移。一旦更新算式包含激活与冻结底座的矩阵乘（`x @ base.T`），不加限制的 `vmap` 会把 $$B$$ 条请求拼成一次 `[B * C, H]` GEMM。
 
-把只读的 `bfloat16` 底座权重 $$W$$ 与每请求从零起步的 **`float32` 独立增量缓冲 `delta`** 拆开（前向读取时只做一次 `inputs @ delta.to(inputs.dtype).T` 叠到底座输出上），微小的在线梯度就能在 23 位尾数里颗粒归仓。在单卡 4k 上下文实测中，拆成 `float32` 增量不仅在单请求下比官方仅支持 `bs=1` 的实现更快（`59.6 tok/s` 对 `54.8 tok/s`，16k 下快约 21%），并发开到 4 请求时还能跑到 **`111.4 tok/s`**。
+矩阵行数 $$M$$ 随并发数 $$B$$ 变化时，cuBLAS 会切换分块（tile）内核。这会改变内部 `bfloat16` 的归约顺序。同一条请求单独跑和拼进不同大小 batch 跑，算出的梯度末位就会漂移。加上 `chunk_size=1` 后，每次底座 GEMM 严格锁定在 `[C, H]`，且所有分块仍留在同一张编译图内执行。
 
----
+并发求导跑通后，在 `Qwen3-4B` 真实 In-Place TTT 检查点上做数值对账，还会撞上一处更隐蔽的精度坑。**克隆 `bfloat16` 底座并原地累加更新（$$W \leftarrow \text{BF16}(W + \Delta W)$$），会丢掉 99% 以上的梯度。**
 
-第四关：**当模型切到多卡张量并行（`TP > 1`）时，怎么实现零新增通信，并在启动期自动揪出破坏分片等价性的更新公式？**
+根源是浮点数的**大数吃小数（Swamping）**。`bfloat16` 只有 **7 位尾数**，最小相对精度步长约 $$2^{-7} \approx 0.78\%$$。按原论文超参，每次分块更新矩阵的 Frobenius 范数被裁剪在 `1e-5` 量级。
 
-在 `TP = 2` 下，`down_proj`（`RowParallelLinear`）的输入特征与权重都按列切成了左右两半，每张卡算完本地半截矩阵乘后由宿主调一次 `all-reduce` 求和。前向读取可以顺手借力：我们不拦外层的 `forward`，而是往里钻一层拦住 `quant_method.apply`——赶在原厂发起 `all-reduce` **之前**，把本卡分片上的增量结果以 `float32` 并入局部和，直接复用原厂那次 `all-reduce`，零新增集合通信，且只在归约完成后做唯一一次 `bfloat16` 舍入。
+统计该检查点第 0 层 `down_proj`（共 **24,903,680** 个参数），后果一目了然。把范数 `1e-5` 的更新直接加到 `bfloat16` 底座上，**24,903,680 个元素中只有 472 个发生变化**。其余 **99.998%** 的更新小于当前权重的最小尾数台阶，被硬件舍入归零，保留下来的更新范数仅剩 **0.97%**。
 
-真正危险的是前向内权重更新（`@pllm.train_in_forward`）：当每张卡手里只有半截特征 `[C, H/2]` 时，各卡闷头跑一遍用户的更新函数，结果还等价于单卡吗？
+解法同样是把“静态底座”与“动态增量”拆开。共享只读的底座权重 $$W$$ 留在 `bfloat16`。每条请求只维护一份从零初始化的 **`float32` 独立增量缓冲 `delta`**。
 
-这取决于更新算式里有没有跨特征维收缩：
+微小梯度在 `float32` 的 23 位尾数中围绕零点精确累加，既不复制底座权重，也不怕尾数吞没。前向读取时只需补算 `inputs @ delta.to(inputs.dtype).T`，叠加到底座输出上即可。
 
-- **外积更新（如 TTT 的 `values.T @ inputs`）**：收缩的是块内行维度 `C`，特征维 `H/2` 彼此独立，两张卡各更新各的半边权重，拼起来与单卡分毫不差；
-- **内积重构或特征范数（如先算 `pred = inputs @ base.T` 再求导，或 `inputs.square().sum(-1)`）**：被切开的 `H` 维在乘法或求和里收缩消失了——如果不做跨卡 `all-reduce`，每张卡只拿半边特征算误差，权重就会在不报一行错的情况下静默算歪！
-
-怎么在不写几万行分布式分片推导器的前提下，自动拦截所有需要跨卡通信的更新函数？依然用两张假张量 `make_fx` 图做“找不同”：
-
-![两张 FakeTensor 计算图对比验证 TP > 1 分片安全性](/assets/img/pllm/blog/assets/05-compiler-and-host-jujitsu-fig4-zh.svg){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
-
-剪除无关死代码后，把两张图的节点逐一对齐：只要发现任何一个算子吃进了带分片轴（两图形状成比例）的输入，吐出来的输出在两张图里形状却变得一模一样，就证明那个被切开的维度在算子内部被求和收缩了！不到百行代码，不需要为上千个算子手写分片规则表，两张假图自己就把分片守恒律证得明明白白。
+在单卡 4k 上下文实测中，这套拆分方案在单请求 `bs = 1` 下就快于官方单流 Hugging Face 基线（`59.6 tok/s` 对 `54.8 tok/s`）。在 16k 上下文下领先约 21%。并发拉到 `bs = 4` 时，吞吐进一步提升至 **`111.4 tok/s`**。
 
 ---
 
-这四步环环相扣的图内改造，构成了开源扩展层 **[pLLM](https://github.com/LinesHogan/pLLM)**（`pllm`）里 `@pllm.custom_residual` 与 `@pllm.train_in_forward` 的运行底座，不改上游源码即可横跨 vLLM `0.27` 至 `0.32` 运行。
+## 四、扩展至多卡张量并行（`TP > 1`）：复用通信与双图静态校验
 
-把工程取舍摊在桌面上，这套打法有两笔明确的代价：一是启用残差改写时，为了避开嵌套 FX 追踪冲突并保证中性参数下与基准逐比特一致，模型图采用源算子捕获而非整图 Inductor 融合（在 7B 模型上挂满全部 28 层恒等钩子保持在原生 **97%** 吞吐，约 3% 为这张确定性门票的固定成本）；二是全秩快权重本身的物理体积不小（4B TTT 每份 `float32` 状态根占 `714 MiB`，且改写内部层必须关闭前缀缓存 Prefix Caching）。先看清算子接缝与浮点精度台阶，再去动手写代码，就能省掉大半重造轮子的冤枉活。
+单卡并发跑通后，更大的模型需要开启多卡张量并行（`TP > 1`）。以 `TP = 2` 为例，`down_proj`（`RowParallelLinear`）按特征列切成两半。每张卡只持有半宽输入 `[C, H/2]` 与权重 `[Out, H/2]`，算完局部矩阵乘后由宿主发起一次 `all-reduce` 求和。
+
+前向读取路径可以顺势搭便车，做到零新增跨卡通信。我们不在 `RowParallelLinear.forward` 外层拦截，而是下沉一层挂在 `quant_method.apply` 处。赶在宿主 `all-reduce` **之前**，把本卡分片的增量投影以 `float32` 累加进局部和。这样跨卡归约后只做唯一一次 `bfloat16` 舍入。
+
+真正的正确性风险潜伏在前向内更新（`@pllm.train_in_forward`）。当每张卡只拿着半宽特征 `[C, H/2]` 时，各卡各自跑一遍更新函数，结果是否还等价于单卡全宽执行？这完全取决于算式有没有跨特征维收缩：
+
+- **沿序列维收缩的外积更新（如 TTT 的 `values.T @ inputs`）**：收缩的是分块长度维 `C`，被切分的特征列 `H/2` 彼此独立。各卡本地算完拼起来，恰为单卡全宽结果，无需跨卡通信。
+- **沿特征维收缩的重构或范数**：例如 `pred = inputs @ base.T` 或 `inputs.square().sum(-1)`，被切开的 `H` 维在算子内部求和收缩了。缺少跨卡 `all-reduce` 时，每张卡只用半边特征算残差，会在零报错下静默写坏快权重。
+
+为上千个 ATen 算子手写分布式分片规则，维护成本会瞬间失控。更轻量的抽象是让编译器在启动期自己做一次**形状比例比对**。
+
+我们用 `make_fx` 在 `FakeTensor` 上对更新函数追踪两次：一次喂全局宽 `H`，一次喂单卡分片宽 `H/2`。做完死代码消除后，把两张图的存活节点逐一对齐。若某算子吃进了 `2 : 1` 缩放的分片输入，产出的张量却在两图中形状相同，就说明分片轴在其内部发生了局部收缩。启动器随即抛出明确诊断，拒绝加载该无通信更新函数。
+
+![全局宽 H 与分片宽 H/2 双 FakeTensor 计算图逐节点对比：外积更新保持分片轴减半放行，特征维内积因分片轴收缩在启动期拦截](/assets/img/pllm/blog/assets/05-fig4.svg){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
+
+---
+
+## 五、工程边界与运行时开销
+
+这四道接缝构成了 [pLLM](https://github.com/LinesHogan/pLLM) 的核心编译底座，支撑 `@pllm.custom_residual` 与 `@pllm.train_in_forward`。它无需修改上游源码，兼容 vLLM `0.27` 至 `0.32`。实际部署时，需要清楚两项明确的工程边界：
+
+1. **源算子级 CUDA Graph 捕获成本**：启用残差干预时，模型主图采用源算子级 CUDA Graph 捕获，而非全模型 Inductor 整图融合。这样做是为了避免嵌套 FX 追踪冲突，并保证中性参数下逐比特一致。在 7B 模型全部 28 层同时挂载恒等钩子的压力测试下，吞吐保持在原生 vLLM 的 **97%**，约 3% 是保留这道接缝的固定开销。
+2. **全秩 `float32` 显存占用与前缀缓存约束**：全秩 `float32` 增量缓冲的显存占用与被干预层参数量成正比。在 4B In-Place TTT 上，单条请求的 `float32` 状态根约占 `714 MiB`。此外，由于不同请求的内部层激活或快权重轨迹各自独立，启用内部层状态改写时必须关闭 Prefix Caching。
+
+---
+
+## 代码坐标
+
+上述机制在 [LinesHogan/pLLM](https://github.com/LinesHogan/pLLM) 中的关键符号与运行时入口：
+
+- **声明式用户入口**：`@pllm.custom_residual`（层间残差干预）与 `@pllm.train_in_forward`（前向内分块快权重更新）。
+- **编译图桥接与动态会话寻址**：不透明算子 `@torch.library.custom_op("pllm::model_site", ...)`；宿主路由字典 `_SITES` 以常驻路由张量物理地址 `reads[0].data_ptr()` 为键，拓扑挂载序号 `hook: int` 保留为编译期常量。
+- **同进程多生命周期显存回收**：会话 `close()` 时对 `torch._dynamo.convert_frame._bytecode_hooks` 与 `CleanupManager` 执行快照差集清理，释放残留编译器闭包引用的模型显存。
+- **FX 尾加法剪枝与 TP 分片校验**：绑定阶段基于 `FakeTensor` + `make_fx` 执行 `aten.add.Tensor` 根节点剪枝与 `H` vs. `H/2` 双图收缩轴比对；`RowParallelLinear` 前向增量在 `quant_method.apply` 处赶在宿主 `all-reduce` 前完成 `float32` 局部叠加。
 
 </div>
 
@@ -148,117 +189,154 @@ compiled = torch.compile(eager, fullgraph=True, dynamic=False, options={"triton.
 
 <div class="zine-tldr" markdown="1">
 
-**TL;DR:** Open-source repositories for test-time training (such as In-Place TTT) and activation steering routinely open with `assert len(input_ids) == 1`—because dropping single-request research hooks into a `torch.compile` + CUDA Graph + Tensor Parallel (`TP > 1`) serving engine triggers a chain reaction of fused-op mismatches, Dynamo constant baking, cross-batch rounding drift, and `bfloat16` precision swamping. Following that single journey end to end without forking vLLM or writing C++ kernels takes four connected moves: riding `fused_add_rms_norm` boundaries with `reads[0].data_ptr()` session addressing, snipping 61,440 ghost kernels via 10 lines of `make_fx`, nesting `grad → vmap(chunk_size=1) → compile` over `float32` deltas to rescue 99.998% of swallowed updates, and diffing two fake-tensor graphs to prove zero-collective `TP > 1` updates at startup.
+**TL;DR:** Open-source Test-Time Training (In-Place TTT) and activation steering scripts routinely hardcode `assert len(input_ids) == 1`. The bottleneck is not algorithmic parallelism, but structural friction between dynamic user code and static serving compilers. Rather than forking vLLM or writing custom C++/CUDA kernels, concurrent serving reduces to cutting four clean seams along the compiler's existing invariants. Hooking `fused_add_rms_norm`'s unmerged tuple boundary with dynamic tensor-pointer handles and pruning root additions via `make_fx` eliminates 61,440 extra kernels (retaining 99.5% throughput); composing `grad → vmap(chunk_size=1) → torch.compile` over isolated `float32` delta buffers preserves batch-invariant GEMM rounding and stops `bfloat16` from swallowing 99.998% of updates; and diffing global against sharded `FakeTensor` graphs at startup statically rejects cross-shard contractions that would break zero-collective `TP > 1` updates.
 
 </div>
 
 > **Systems & Architecture (5/14 · Deep Dive · Compiled Fast Weights)** · [pLLM Project & Docs](/pllm/) · [All Blog Categories](/blog/) · [GitHub Source ↗](https://github.com/LinesHogan/pLLM/blob/main/blog/en/05-compiler-and-host-jujitsu.md)
 
-Open almost any research release for inference-time adaptation—whether In-Place Test-Time Training (TTT), which treats selected MLP `down_proj` matrices as online fast weights updated every token chunk, or per-request activation steering—and you will likely find this line near the top of `generate`:
+Inference-time adaptation turns serving from read-only forward passes into live state updates. In-Place TTT treats selected MLP `down_proj` matrices as per-request fast weights updated every token chunk; activation steering injects per-request direction vectors into the residual stream. Yet open their reference `generate` entrypoints, and the same guard almost always sits at the top:
 
 ```python
 assert len(input_ids) == 1, "only support bs=1 for inference"
 ```
 
-Authors don't write that assertion out of laziness. Moving single-stream research code into a production vLLM engine with `torch.compile` and CUDA Graphs enabled hits four obstacles in sequence: the textbook residual `+` node has vanished from the graph; integer session IDs get baked into AOT caches and cross-talk across instances; even a no-op `return x + y` hook spawns tens of thousands of extra kernels; and batching fast-weight updates runs headfirst into `bfloat16` swamping (>99.99% of gradient updates rounded to zero) and silent multi-GPU (`TP > 1`) sharding bugs.
+Our goal is straightforward: let algorithm authors write ordinary PyTorch for residual interventions and fast-weight updates while still running on production continuous batching, `torch.compile`, CUDA Graphs, and Tensor Parallelism (`TP > 1`). Every time you try the obvious implementation, however, the compiler and runtime push back.
 
-Walking one algorithm through all four stages without forking the engine or writing custom C++ kernels comes down to a single principle: **map out the exact fusion seams and algebraic invariants of the compiler and host modules first, then reshape your code to match them.**
+Those failures look like four unrelated systems bugs, yet they all stem from one recurring design question: **where is the exact seam between dynamic user intent and the compiler's static graph?**
 
----
-
-Stage 1: **Find the missing `+` node, and cross `@torch.library.custom_op` without Dynamo constant baking.**
-
-Textbooks write Transformer sublayers as `x = x + sublayer(norm(x))`. Print vLLM's actual execution graph, however, and no standalone residual `+` exists anywhere. To save a full-hidden-width HBM round-trip at every sublayer, vLLM fuses the end-of-sublayer addition into the _next_ sublayer's `fused_add_rms_norm` C++ kernel across all `2L + 1` norms:
-
-![Textbook sublayer boundary vs. vLLM actual 2L + 1 fused_add_rms_norm seams](/assets/img/pllm/blog/assets/05-compiler-and-host-jujitsu-fig1-en.svg){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
-
-What looks like a locked door is actually the cleanest seam in the model: precisely because the preceding sublayer deferred its addition, **both `branch` and `residual` arrive unmerged right at the norm's front door**. Unhooked layers keep their untouched native norms at zero overhead.
-
-How do you invoke session-owned logic at that boundary without breaking `torch.compile`? On a 32-way `0.5B` benchmark, breaking the graph to run per-request Python callbacks outside CUDA Graphs manages only `4,258 tok/s` versus `12,174 tok/s` in-graph—losing two-thirds of throughput. The standard bridge into Dynamo is an opaque `@torch.library.custom_op`, whose schema accepts only `Tensor`s and primitive scalars (`int`, `float`), never Python session objects.
-
-Passing `session_id: int` into a global `_SESSIONS[session_id]` dict works on Engine #1—and silently corrupts activations as soon as the same process closes Engine #1 and starts Engine #2 on the same architecture. Why? Dynamo bakes every non-`Tensor` scalar argument as a **compile-time constant** inside AOT-cached code, so Engine #2 hits the cache and keeps reading `_SESSIONS[1]`!
-
-![How Dynamo treats custom_op integer constants vs. tensor pointer addressing](/assets/img/pllm/blog/assets/05-compiler-and-host-jujitsu-fig2-en.svg){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
-
-Aligning with Dynamo's rule solves it cleanly: every engine session already owns a persistent GPU routing tensor `reads[0]` whose 64-bit physical address `reads[0].data_ptr()` cannot be reused while the session is alive. Keying `_SITES` by `reads[0].data_ptr()` routes sessions dynamically, while the static topological site index `hook: int` _should_ be baked in as a constant. _(Checking repeated in-process lifecycles caught a companion VRAM leak: vLLM appends closures to `torch._dynamo.convert_frame._bytecode_hooks` and never cleans them up, pinning compiled models in HBM across teardown; snapshot-diffing `_bytecode_hooks` and `CleanupManager` on `close()` reclaims tens of gigabytes cleanly.)_
+Without forking vLLM or maintaining custom C++/CUDA extensions across upstream releases, the only clean path is to align each mechanism with the invariants already enforced by the host runtime and compiler. Below, we walk through all four seams—from inter-layer activations to intra-layer weights, and from single-GPU batches to multi-GPU Tensor Parallelism.
 
 ---
 
-Stage 2: **Measure zero-math baseline noise first—why did `return x + y` spawn 61,440 extra kernels?**
+## 1. Entering the Compiled Graph: The `fused_add_rms_norm` Tuple Seam and Dynamic Handles
 
-Before writing fancy interventions inside a compiled hook, establish a baseline: **attach a mathematical no-op `def identity(x, y): return x + y` and count every launched GPU kernel.**
+The first tension is basic: where should a user's residual intervention actually attach?
 
-Across an 8,192-token `Qwen2.5-0.5B` run, that one-line identity dropped throughput to **65.8%** of native vLLM, inflating total kernel launches from `104,837` to `166,277`—**61,440 extra kernels**:
+Textbook Transformers end every sublayer with a standalone addition: `x = x + sublayer(norm(x))`. In vLLM's execution graph, that standalone `+` node does not exist. To save one full-hidden-width HBM round-trip per sublayer, vLLM defers each residual addition and fuses it into the _next_ sublayer's `fused_add_rms_norm` C++ kernel.
+
+That fusion spans all `2L + 1` normalization sites and exposes a uniform boundary. At every `fused_add_rms_norm` entry, the sublayer output `branch` and running `residual` are still unmerged, arriving as a two-tensor tuple `(branch, residual)`. Attaching at this tuple boundary leaves unhooked layers on the unmodified native C++ kernel with zero dispatch overhead.
+
+![Unfused sublayer boundary with two HBM passes versus vLLM's 2L + 1 fused_add_rms_norm unmerged tuple seams](/assets/img/pllm/blog/assets/05-fig1.svg){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
+
+With the seam located, the next hurdle is avoiding Dynamo graph breaks. Breaking the graph is immediately expensive: on a 32-request `Qwen2.5-0.5B` benchmark, dropping out of CUDA Graphs to run Python callbacks yields `4,258 tok/s`, whereas staying in-graph reaches `12,174 tok/s`—nearly a 3× gap.
+
+The standard bridge into a Dynamo graph is an opaque `@torch.library.custom_op`. However, its schema only accepts `Tensor` arguments and primitive scalars (`int`, `float`), not Python session objects. The intuitive workaround is passing an integer `session_id: int` to look up a process-global routing table.
+
+That works fine for a single engine instance. The moment the same process closes Engine #1 and launches Engine #2 on the same architecture, activations cross-contaminate across sessions. Dynamo specializes every non-`Tensor` `int` input as a **compile-time constant** baked directly into the AOT cache; Engine #2 hits that cached artifact and keeps reading slot `1` from the closed first session.
+
+The fix is separating _static topology_ from _dynamic engine identity_. Every engine session already owns a persistent GPU routing tensor `reads[0]`. While the session is alive, the CUDA caching allocator cannot assign its physical address to any other tensor.
+
+Passing `reads[0]` as a `Tensor` argument and keying the host routing table by its 64-bit device address `reads[0].data_ptr()` preserves AOT cache reuse while isolating concurrent or sequential engine instances. Meanwhile, the layer site index `hook: int` genuinely is a compile-time constant, so keeping it as an `int` lets Dynamo specialize each call site with zero runtime argument cost.
+
+Repeated in-process engine lifecycles also expose a companion GPU memory leak. Compiler closures registered in Dynamo's global bytecode-hook registry are not unloaded automatically and pin closed engine graphs in HBM. Taking a before/after snapshot diff on `close()` and removing the session's hooks reclaims tens of GiB cleanly.
+
+![Dynamo baking scalar int arguments into AOT constants versus dynamic session addressing via persistent Tensor data_ptr](/assets/img/pllm/blog/assets/05-fig2.svg){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
+
+---
+
+## 2. Preserving Host Fusion: Pruning Redundant Root Additions with `make_fx`
+
+Staying inside `custom_op` prevents graph breaks, yet it does not automatically preserve upstream operator fusion. Before running complex interventions, attach a trivial no-op—`def identity(x, y): return x + y`—to measure raw boundary cost.
+
+On an 8,192-token `Qwen2.5-0.5B` benchmark, that single line drops throughput to **65.8%** of native vLLM. Total GPU kernel launches jump from `104,837` to `166,277`—an extra **61,440** kernels:
 
 - `37,119` `memcpy` and `12,240` `direct_copy` launches staging tensors into and out of port buffers;
-- `12,288` polite `zero_` fills on output ports overwritten microseconds later;
-- `12,288` standalone `bfloat16` `add` kernels—because returning a single summed tensor forced a separate HBM add before `rms_norm` could read it back.
+- `12,288` `zero_` kernels pre-clearing output buffers that are overwritten immediately;
+- `12,288` standalone `bfloat16` `aten.add` kernels—because returning a single summed tensor `x + y` forces the residual sum out to HBM instead of keeping it in registers inside `fused_add_rms_norm`, only for `rms_norm` to read it back.
 
-Eliminating staging copies and zero-fills is straightforward, but how do you hand that addition back to `fused_add_rms_norm`? Do _not_ blindly rewrite arbitrary hook outputs `out` as `(out - x, x)`: testing unconditional splitting shifted intermediate `bfloat16` rounding and degraded worst-case sequence logprob error (against an `float32` reference) from `0.243` to `0.394`.
+Buffer reuse removes the staging copies and zero-fills, leaving the `12,288` standalone additions. We should not force algorithm authors to rewrite their math just to satisfy a fused C++ kernel. Could we instead split an arbitrary single-tensor output `out` algebraically into `(out - x, x)` and feed that to `fused_add_rms_norm`?
 
-Getting zero extra kernels _and_ bit-identical rounding takes ten lines of `make_fx` surgery on zero-memory FakeTensors at bind time—inspecting whether the **root node** of the expression tree is `aten.add.Tensor`:
+Numerical parity rules that shortcut out. Adding an extra `bfloat16` subtraction and re-addition shifts intermediate rounding points, degrading worst-case sequence log-probability error against a `float32` reference from `0.243` to `0.394`.
+
+To get both zero extra kernels and bit-identical `bfloat16` rounding, we inspect the expression structure at bind time rather than inverting floats at runtime. Tracing the user function once on zero-storage `FakeTensor`s via `make_fx` checks whether the **outermost root node** feeding the output is `aten.add.Tensor`:
 
 ```python
 body = make_fx(trace, tracing_mode="fake", _allow_non_fake_inputs=True)(samples, arguments)
 output = next(node for node in body.graph.nodes if node.op == "output")
 (tail,) = output.args[0]
 if isinstance(tail, fx.Node) and tail.target == torch.ops.aten.add.Tensor and not tail.kwargs:
-    left, right = tail.args  # Once shapes/dtypes match, snip the terminal add and emit (left, right)!
+    left, right = tail.args  # Once shapes/dtypes match, prune the root add and emit (left, right)
     set_tuple_output(body, output, (left, right))
     body.graph.erase_node(tail)
     body.recompile()
 ```
 
-![Pipeline comparison before and after 10-line make_fx root-add snipping surgery](/assets/img/pllm/blog/assets/05-compiler-and-host-jujitsu-fig3-en.svg){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
+![Single-tensor return forcing standalone aten.add and an extra HBM round-trip versus make_fx root-addition pruning feeding fused_add_rms_norm directly](/assets/img/pllm/blog/assets/05-fig3.svg){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
 
-The boundary of this trick follows directly from the hardcoded C++ kernel entry: whenever the **outermost root node** is `+`—no matter how much gating, low-rank projection, or nonlinearity lives inside its left and right subtrees (such as `x + gate * silu(y @ W)`, covering the vast majority of residual edits)—the terminal add vanishes, extra kernels drop to **0**, and throughput returns to **99.5%** (pure `x + y` identities even uninstall the hook outright). Only when the root itself is non-additive (e.g., `tanh(x + y)`) does an isolated `torch.compile` pass fuse the user's math and output-port write into one Inductor kernel, paying a single HBM pass instead of 61,440 eager launches.
+This pass mirrors the native kernel's input contract directly. Whenever the root node is a shape- and dtype-compatible tensor addition, pruning it hands `(left, right)` straight back to `fused_add_rms_norm`. Gated multiplications, low-rank projections, and nonlinearities inside either operand—such as `x + gate * silu(y @ W)`—all take this fast path.
+
+In benchmarks, all `61,440` extra kernels drop to zero and throughput returns to **99.5%** of native vLLM. If the traced graph is purely `x + y`, the hook uninstalls itself entirely. Only when the root operator itself is non-additive (e.g., `tanh(x + y)`) does an isolated `torch.compile` pass fuse the user math and output write into a single Inductor kernel, paying one unavoidable HBM round-trip.
 
 ---
 
-Stage 3: **Step inside linear projections—breaking `assert bs == 1` and the 99.998% `bfloat16` swamping trap.**
+## 3. Breaking `assert bs == 1` for Fast Weights: Shape Locking and FP32 Delta Isolation
 
-Moving from residual boundaries into linear weights—like In-Place TTT updating per-request `[2560, 9728]` `down_proj` fast weights every `chunk = 1024` tokens mid-forward—requires vectorizing per-request differentiation across concurrent requests without numerical drift:
+Residual seams only modify activations between layers while leaving model weights read-only. In-Place TTT goes deeper: every `chunk = 1024` tokens during the forward pass, each request differentiates a loss and updates its private `down_proj` fast weights (`[2560, 9728]` on `Qwen3-4B`), with subsequent tokens reading the updated weights immediately.
+
+Under continuous batching, multiple requests hit chunk boundaries in the same batch. Turning a single-request scalar loss into a deterministic batched compiled graph depends on an exact functional composition:
 
 ```python
 eager = torch.func.grad(loss)
-# 1. Broadcast frozen trunk weights via None; 2. Lock GEMM shape with chunk_size=1!
+# 1. Broadcast frozen base weights via None; 2. Lock GEMM M-dimension via chunk_size=1
 eager = torch.vmap(eager, in_dims=(0, 0, None, 0), chunk_size=1)
 compiled = torch.compile(eager, fullgraph=True, dynamic=False, options={"triton.cudagraphs": False})
 ```
 
-Two details do the heavy lifting here:
+Two constraints govern this pipeline.
 
-1. **Exact composition order (`grad` → `vmap` → `compile`)**: differentiate scalar masked loss per request first, map across requests while broadcasting the giant frozen base matrix zero-copy (`None`), then compile the joint forward/backward graph once.
-2. **Why pass a seemingly self-defeating `chunk_size=1` to `vmap`?** Whenever user loss math evaluates `x @ base.T` against the shared frozen weight, unchunked `vmap` folds $$B$$ requests into a `[B * C, H]` GEMM. Changing the matrix $$M$$ dimension causes cuBLAS heuristics to pick a different tile kernel, altering internal `bfloat16` reduction order so a request's gradient drifts depending on batch size! Setting `chunk_size=1` keeps every frozen-base GEMM at `[C, H]` while still compiling all chunks inside one `torch.compile` graph.
+First is the **composition order (`grad → vmap → torch.compile`)**. `torch.func.grad` differentiates the masked scalar loss within a single request first, then `torch.vmap` maps across the batch dimension. Passing `None` in `in_dims` for the shared frozen base weight gives zero-copy broadcasting, and the outer `torch.compile` lowers the entire forward-and-backward pass into one static graph.
 
-Once batched TTT ran end to end on `Qwen3-4B`, parity checks uncovered an eye-opening numerical trap in the reference approach: **cloning `bfloat16` base weights and adding updates in place ($$W \leftarrow \text{BF16}(W + \Delta W)$$) threw away over 99% of every update!**
+Second is **locking batch-size invariance with `chunk_size=1`**. Setting `chunk_size=1` inside `vmap` looks counter-intuitive when batching, yet it prevents cuBLAS tile drift. Whenever the update multiplies activations by the frozen base weight (`x @ base.T`), unchunked `vmap` flattens $$B$$ requests into a single `[B * C, H]` GEMM.
 
-That is classic floating-point **swamping**. `bfloat16` carries only **7 mantissa bits** (~`0.78%` relative step size). Under the paper's `1e-5` Frobenius-norm update clip, we measured Layer 0's actual `down_proj` matrix (**24,903,680** parameters): adding a `1e-5`-norm update in `bfloat16` changed **only 472 elements out of 24.9 million**—wiping out **99.998%** of the entries to zero and leaving just **0.97%** of the intended update norm!
+As the row count $$M$$ changes with active batch size $$B$$, cuBLAS heuristics switch tile kernels and alter internal `bfloat16` reduction order. The same request then produces slightly different gradients depending on co-scheduled batch size. Setting `chunk_size=1` locks every base-weight GEMM at `[C, H]` while keeping all chunks inside the same compiled graph.
 
-Decoupling the read-only `bfloat16` base weight $$W$$ from a zero-initialized **`float32` per-request `delta`** (`inputs @ delta.to(inputs.dtype).T`) preserves every gradient bit in 23-bit mantissas while outrunning the `bs=1`-only HF baseline (`59.6` vs `54.8 tok/s` at 4k solo, +21% at 16k, and **`111.4 tok/s`** at 4-way concurrency).
+Once batched differentiation runs, numerical verification on a real `Qwen3-4B` In-Place TTT checkpoint exposes a severe precision cliff: **cloning `bfloat16` base weights per request and accumulating updates in place ($$W \leftarrow \text{BF16}(W + \Delta W)$$) discards over 99% of every update.**
 
----
+The culprit is floating-point **swamping**. `bfloat16` has only **7 mantissa bits**, giving a minimum relative step of $$2^{-7} \approx 0.78\%$$. Under the paper's `1e-5` Frobenius-norm update clipping, adding an update directly onto Layer 0's `down_proj` (**24,903,680** parameters) modifies **only 472 elements**. The remaining **99.998%** fall below half a ULP and round to zero, leaving just **0.97%** of the intended update norm.
 
-Stage 4: **Scale fast weights to multi-GPU Tensor Parallelism (`TP > 1`) with zero extra collectives—and prove sharding safety via two fake graphs.**
+The fix again separates _static base state_ from _dynamic per-request delta_. Keep the shared base weight $$W$$ read-only in `bfloat16`, and store each request's update in a zero-initialized **`float32` delta buffer `delta`**.
 
-Under `TP = 2`, `down_proj` (`RowParallelLinear`) shards both input features and weights column-wise `[Out, H/2]` before calling an upstream `all-reduce`. Forward reads ride that collective for free: hooking `quant_method.apply` _before_ vLLM's `all-reduce` accumulates each rank's local shard correction in `float32`, adding zero extra communication and rounding to `bfloat16` only once at the exit.
-
-In-forward updates (`@pllm.train_in_forward`) are where silent corruption lurks. When each GPU sees only `[C, H/2]`, can each rank run the author's update function independently?
-
-- **Outer-product updates (`values.T @ inputs` in TTT)**: contract along the chunk-token axis `C`, leaving the sharded `H/2` axis untouched—local shard updates match single-GPU math bit for bit;
-- **Inner-product reconstructions (`pred = inputs @ base.T` or `inputs.square().sum(-1)`)**: contract across the sharded `H` axis—without an unspoken cross-GPU `all-reduce`, each GPU computes half the sum and silently corrupts weights!
-
-Rather than building a massive distributed sharding analyzer across a thousand ATen ops, trace the update function twice on FakeTensors and play "spot the difference":
-
-![Dual FakeTensor graph diffing proving TP > 1 sharding safety at startup](/assets/img/pllm/blog/assets/05-compiler-and-host-jujitsu-fig4-en.svg){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
-
-After dead-code elimination, aligning live nodes between the two graphs proves sharding conservation in under a hundred lines: if any operator consumes a sharded operand (`axis is not None`) yet produces identically shaped outputs in both graphs (`axis is None`), the sharded dimension vanished inside a contraction—so startup fails fast with a clear diagnostic.
+Small gradients accumulate cleanly around zero in `float32`'s 23-bit mantissa without duplicating base weights. Forward reads simply add `inputs @ delta.to(inputs.dtype).T` onto the base linear projection. On a single GPU at 4k context, this isolated `float32`-delta design already beats the `bs = 1`-only Hugging Face reference at `bs = 1` (`59.6 tok/s` vs. `54.8 tok/s`, and +21% at 16k context), scaling to **`111.4 tok/s`** at `bs = 4`.
 
 ---
 
-This four-stage pipeline powers `@pllm.custom_residual` and `@pllm.train_in_forward` in **[pLLM](https://github.com/LinesHogan/pLLM)** (`pllm`), running unmodified across upstream vLLM `0.27`–`0.32`.
+## 4. Scaling to Tensor Parallelism (`TP > 1`): Zero-Extra-Collective Reads and Dual-Graph Verification
 
-Two explicit trade-offs come with the design: first, enabling residual rewrites captures model CUDA Graphs over source operators rather than whole-model Inductor fusion to avoid nested-FX conflicts and guarantee bitwise neutral parity (sustaining **97%** of native throughput on 7B even with all 28 layers hooked—a fixed ~3% ticket); second, full-rank fast weights carry real HBM weight (`714 MiB` per `float32` state root on 4B TTT, with Prefix Caching disabled whenever internal layers vary per request). Mapping compiler seams and floating-point step sizes up front turns a multi-week engine fork into surgical hooks.
+Larger models require multi-GPU Tensor Parallelism (`TP > 1`). Under `TP = 2`, `down_proj` (`RowParallelLinear`) shards both input activations `[C, H/2]` and weights `[Out, H/2]` along the feature axis. Each GPU computes a local partial matmul, followed by a single host `all-reduce`.
+
+Forward reads piggyback on that existing collective at zero communication cost. Instead of wrapping `RowParallelLinear.forward` after reduction, we sink the hook down to `quant_method.apply` _before_ vLLM's `all-reduce`, accumulating each rank's local delta projection in `float32` into the partial sum. Reduction then completes with a single final `bfloat16` cast.
+
+The real correctness hazard hides in `@pllm.train_in_forward` updates. When each rank only holds half the features `[C, H/2]`, running the user's update locally matches single-GPU execution only if the math never contracts across the sharded feature axis:
+
+- **Token-axis outer products (`values.T @ inputs` in TTT)**: contract along chunk length `C`, leaving the sharded `H/2` columns independent. Local per-rank updates concatenate to the exact single-GPU result with zero communication.
+- **Feature-axis contractions (`pred = inputs @ base.T` or `inputs.square().sum(-1)`)**: contract across the sharded `H` axis. Without an explicit cross-rank `all-reduce`, each GPU computes half the sum and silently corrupts its fast weights without raising any shape error.
+
+Writing manual sharding rules for over a thousand ATen operators is a maintenance trap. A far simpler abstraction is letting the compiler verify **dimensional scaling invariance** at startup.
+
+We trace the update function twice on `FakeTensor`s via `make_fx`: once at global width `H`, and once at shard width `H/2`. After dead-code elimination, we align live operator nodes pair by pair. If any operator consumes a sharded input (scaling `2 : 1` between the two graphs) yet produces an output with identical shape in both graphs, the sharded axis contracted locally inside that operator. Startup aborts immediately with an operator-level diagnostic.
+
+![Dual FakeTensor graph diffing at global width H versus shard width H/2 admitting outer-product updates and rejecting feature-axis contractions at startup](/assets/img/pllm/blog/assets/05-fig4.svg){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
+
+---
+
+## 5. Operational Boundaries and Trade-Offs
+
+Together, these four seams form the execution backbone for `@pllm.custom_residual` and `@pllm.train_in_forward` in [pLLM](https://github.com/LinesHogan/pLLM), running without upstream patches across vLLM `0.27`–`0.32`. Two clear operational boundaries come with the design:
+
+1. **Source-operator CUDA Graph capture overhead**: When custom residual hooks are active, the main model graph captures over source operators rather than whole-model Inductor fusion to avoid nested-FX tracing conflicts and guarantee bitwise neutral parity. Even with identity hooks attached across all 28 layers of a 7B model, throughput holds at **97%** of native vLLM (~3% fixed seam cost).
+2. **Full-rank `float32` delta footprint and Prefix Caching**: Full-rank `float32` delta buffers scale linearly with adapted parameter count (`714 MiB` per request state root on 4B In-Place TTT). Because internal activations or fast weights diverge per request, Prefix Caching must be disabled whenever in-layer state mutations are active.
+
+---
+
+## Codebase Map
+
+Key entrypoints and runtime symbols in [LinesHogan/pLLM](https://github.com/LinesHogan/pLLM):
+
+- **Declarative decorators**: `@pllm.custom_residual` (sublayer residual stream interventions) and `@pllm.train_in_forward` (chunked in-forward fast-weight updates).
+- **Dynamo bridge & dynamic session routing**: opaque `@torch.library.custom_op("pllm::model_site", ...)` dispatching into host table `_SITES` keyed by persistent routing tensor address `reads[0].data_ptr()`, while static site index `hook: int` stays compile-time specialized.
+- **In-process multi-lifecycle VRAM reclamation**: `close()` snapshot-diffs `torch._dynamo.convert_frame._bytecode_hooks` and `CleanupManager` to release compiler closures that would otherwise pin closed engine graphs in HBM.
+- **FX root-add pruning & TP sharding verifier**: bind-time `FakeTensor` + `make_fx` pass pruning terminal `aten.add.Tensor` nodes into `(left, right)` tuples and diffing `H` vs. `H/2` graphs for sharded-axis contractions; `RowParallelLinear` delta reads hook `quant_method.apply` prior to host `all-reduce`.
 
 </div>
 

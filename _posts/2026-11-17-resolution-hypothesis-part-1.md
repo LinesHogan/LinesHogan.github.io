@@ -65,7 +65,7 @@ $$
 | **Meta-Harness**  | Harness 代码        | 每轮重写完整程序（共 5 轮）        | 5 个候选版本中取训练集最高分                      |
 | **AHE**           | 完整代码工作区      | 每轮生成代码编辑（共 5 轮）        | 5 个版本中取验证集最高分                          |
 
-> **说明**：像 Trace2Skill 和 ReasoningBank 这类在常规基准上“只提取经验追加、不按验证集分数过滤”的做法，放到式 (1) 里并不是没有选择器，而是相当于一个**接受概率恒为 $$1$$ 的退化选择器（Degenerate Selector）**。它跳过了用实机重跑来区分好坏建议这一步，面临的风险与被高噪声带偏的选择器差不多。
+> **说明**：像 Trace2Skill 和 ReasoningBank 这类在常规基准上“只提取经验追加、不按验证集分数过滤”的做法，放到式 (1) 里并不是没有选择器，而是对应一个**接受概率恒为 $$1$$ 的退化选择器（Degenerate Selector）**。它跳过了用实机重跑来区分好坏建议这一步，面临的风险与被高噪声带偏的选择器差不多。
 
 ---
 
@@ -75,7 +75,7 @@ $$
 
 ![分辨率假说概念图：高噪声与低噪声评估下的爬山对比及进化循环](/resolution-hypothesis/assets/teaser.png){: style="display: block; max-width: 100%; width: auto; height: auto; max-height: 620px; margin: 1.5rem auto; object-fit: contain; border-radius: 8px;" }
 
-打个比方（图 1a）：想象你在大雾天里爬山。提议器决定你试探着迈出一步后的真实海拔变化 $$\Delta$$（比如 $$+1$$ 米或 $$-1$$ 米），评估系统则是手里那块自带抖动的海拔表（随机误差 $$\pm 5$$ 米）。**当每一步的真实变化 $$\Delta$$ 小于仪表的测量误差时，盯着表盘选路，和抛硬币差不了多少。**
+打个比方：想象你在大雾天里爬山。提议器决定你试探着迈出一步后的真实海拔变化 $$\Delta$$（比如 $$+1$$ 米或 $$-1$$ 米），评估系统则是手里那块自带抖动的海拔表（随机误差 $$\pm 5$$ 米）。**当每一步的真实变化 $$\Delta$$ 小于仪表的测量误差时，盯着表盘选路，和抛硬币差不了多少。**
 
 如果把一套评估流水线能在噪声中稳定辨认出的“最小真实改进量”叫作它的**分辨率（Resolution）**，我们在复现中遇到的种种怪象，便可以收拢为一个工作假说——**分辨率假说（The Resolution Hypothesis）**：
 
@@ -106,7 +106,7 @@ $$
 
 将这组测量结果与已发表文献对照，三个事实一目了然：
 
-1. **绝大多数方法之间的真实差距，落在一个单次运行标准差以内。** 在这四个基准上，评估噪声 $$\sigma$$ 分布在 $$1.0\sim 4.5\text{ pp}$$（百分点），运行间标准差 $$\tau$$ 分布在 $$0\sim 12.3\text{ pp}$$。合在一起，一个方法“进化一次、评估一次”的单次标准差 $$s = \sqrt{\tau^2 + \sigma^2}$$，各基准中位数在 $$1.7\sim 4.1\text{ pp}$$。把同模型、同基准的全部 341 对方法两两比较，**超过 60% 的真实均值差距小于单次对比的一个标准差 $$\sqrt{s_1^2 + s_2^2}$$**（图 2a 的阴影区）。
+1. **绝大多数方法之间的真实差距，落在一个单次运行标准差以内。** 在这四个基准上，评估噪声 $$\sigma$$ 分布在 $$1.0\sim 4.5\text{ pp}$$（百分点），运行间标准差 $$\tau$$ 分布在 $$0\sim 12.3\text{ pp}$$。合在一起，一个方法“进化一次、评估一次”的单次标准差 $$s = \sqrt{\tau^2 + \sigma^2}$$，各基准中位数在 $$1.7\sim 4.1\text{ pp}$$。把同模型、同基准的全部 341 对方法两两比较，**超过 60% 的真实均值差距小于单次对比的一个标准差 $$\sqrt{s_1^2 + s_2^2}$$**。
 2. **现有论文报告的 SOTA 领先幅度，正好落在同一条噪声带里。** 我们翻了 9 篇代表性 Agent 进化论文的主表，一共 171 列有效对比，新方法领先同列最强对手的中位差距是 $$3.4\text{ pp}$$（四分位距 $$1.2\sim 6.6\text{ pp}$$）。这 171 列里，**没有一列附带方差或误差棒**，其中 152 列连跑了几次进化都没写明。倒也不必苛责作者——多跑几遍的算力成本不低，单次报告早成了大家心照不宣的默认习惯；只是习惯久了，难免出现一些耐人寻味的副产品，比如有 4 篇论文在重跑别人家最强竞争方法时，跑出来的分数甚至低于什么都不加的零样本 Baseline。
 3. **按单次运行排座次，和随机抽签差不了多少。** 从式 (2) 可以直接推导出，想在显著性水平 $$\alpha=0.05$$、统计功效 $$1-\beta=80\%$$ 下分辨出 $$\Delta$$ 的真实差距，每个方法至少需要独立跑多少次进化：
 
@@ -183,7 +183,7 @@ Most papers in this literature focused almost entirely on $$\text{Propose}$$—m
 
 ![Conceptual illustration of The Resolution Hypothesis: hill-climbing under high-noise vs. low-noise evaluation and the evolution loop](/resolution-hypothesis/assets/teaser.png){: style="display: block; max-width: 100%; width: auto; height: auto; max-height: 620px; margin: 1.5rem auto; object-fit: contain; border-radius: 8px;" }
 
-A physical analogy makes this concrete (Fig. 1a): imagine hiking up a mountain in thick fog. The proposer sets the true elevation change $$\Delta$$ of each candidate step (say, $$+1$$ meter or $$-1$$ meter), while the evaluator is the altimeter in your hand, jittering randomly by $$\pm 5$$ meters. **When your true step size $$\Delta$$ is smaller than the instrument's measurement error, choosing your next step off the dial is barely different from flipping a coin.**
+A physical analogy makes this concrete: imagine hiking up a mountain in thick fog. The proposer sets the true elevation change $$\Delta$$ of each candidate step (say, $$+1$$ meter or $$-1$$ meter), while the evaluator is the altimeter in your hand, jittering randomly by $$\pm 5$$ meters. **When your true step size $$\Delta$$ is smaller than the instrument's measurement error, choosing your next step off the dial is barely different from flipping a coin.**
 
 If we call the smallest true improvement an evaluation pipeline can reliably separate from noise its **Resolution**, the conflicting patterns from our reproductions converge on a working hypothesis—what we call **The Resolution Hypothesis**:
 
@@ -214,7 +214,7 @@ To put concrete numbers on $$\sigma$$ and $$\tau$$, we ran all 150 configuration
 
 Setting those measurements beside the published literature makes three things hard to miss:
 
-1. **The true gap between most methods sits inside a single run's standard deviation.** Across the four benchmarks, evaluation noise $$\sigma$$ runs from $$1.0\sim 4.5\text{ pp}$$ (percentage points), and between-run standard deviation $$\tau$$ spans $$0\sim 12.3\text{ pp}$$. Putting both together, the single-run standard deviation $$s = \sqrt{\tau^2 + \sigma^2}$$ ("evolve once, evaluate once") has a per-benchmark median of $$1.7\sim 4.1\text{ pp}$$. Across all 341 same-model, same-benchmark method pairs, **over 60% of true mean differences fall within one single-run comparison standard deviation $$\sqrt{s_1^2 + s_2^2}$$** (the shaded region in Fig. 2a).
+1. **The true gap between most methods sits inside a single run's standard deviation.** Across the four benchmarks, evaluation noise $$\sigma$$ runs from $$1.0\sim 4.5\text{ pp}$$ (percentage points), and between-run standard deviation $$\tau$$ spans $$0\sim 12.3\text{ pp}$$. Putting both together, the single-run standard deviation $$s = \sqrt{\tau^2 + \sigma^2}$$ ("evolve once, evaluate once") has a per-benchmark median of $$1.7\sim 4.1\text{ pp}$$. Across all 341 same-model, same-benchmark method pairs, **over 60% of true mean differences fall within one single-run comparison standard deviation $$\sqrt{s_1^2 + s_2^2}$$**.
 2. **Published SOTA margins land right inside that noise band.** Across 171 valid comparison columns in the main tables of 9 representative agent-evolution papers, the median margin of the proposed method over the strongest competing method is $$3.4\text{ pp}$$ (interquartile range $$1.2\sim 6.6\text{ pp}$$). Across all 171 columns, **not one reports variance or error bars**, and 152 do not state how many evolution runs were performed. It is easy to see how that norm took hold—repeated evolution runs are expensive, and single-run tables became everyone's default habit. Left unchecked, the habit produces telling side effects: in 4 papers, re-running a rival paper's strongest competitor scored _below_ the zero-shot baseline.
 3. **Single-run rankings sit close to a coin toss.** From Eq. (2), resolving a true gap $$\Delta$$ at significance level $$\alpha=0.05$$ and statistical power $$1-\beta=80\%$$ requires the following number of independent evolution runs per method:
 

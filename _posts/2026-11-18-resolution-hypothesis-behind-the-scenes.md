@@ -26,7 +26,7 @@ related_posts: true
 
 <div class="zine-tldr" markdown="1">
 
-**TL;DR：** 我们原本想做一个管用的 Agent 进化算法，却先被“循环内曲线一路上涨、公开榜单动辄涨上几十分”的假象困住了。撤掉选择器、盲抽 100 个候选并逐行审计 12 个基准后，背后的测量机制浮出水面：提议池里早就有跨任务平均提升 +11.4 分的好 Skill，失效的是低分辨率选择器——它把小幅度的真实改进滤成了抛硬币，却专门放行一句话就能复现 90% 涨幅的评测漏洞（修好后中位涨幅从 17.6 分跌到 0.8 分）。于是我们放弃 ICLR 截稿、把基建搬上大集群重跑了 210 万条轨迹，写成《分辨率假说》。文末顺带摊开的三个主观判断——离散文本缺少参数空间的记忆性、失明门控会把好 Prompt 磨成“高斯模糊”，以及短期避开老范式、长期留意过程诊断与上下文众包——谈不上看清终局，只是这半年吃瘪之后绕不开的几件事。
+**TL;DR：** 我们原本想做一个管用的 Agent 进化算法，却先被“循环内曲线一路上涨、公开榜单动辄涨上几十分”的假象困住了。撤掉选择器、盲抽 100 个候选并逐行审计 12 个基准后，背后的测量机制浮出水面：提议池里早就有跨任务平均提升 +11.4 分的好 Skill，失效的是低分辨率选择器——它把小幅度的真实改进滤成了抛硬币，却专门放行一句话就能复现 90% 涨幅的评测漏洞（修好后中位涨幅从 17.6 分跌到 0.8 分）。于是我们放弃 ICLR 截稿、把基建搬上大集群重跑了 210 万条轨迹，写成《分辨率假说》。这也引出三个延伸判断：离散文本缺少连续参数空间的近似正交记忆性，失明门控会把有风险的锋利 Prompt 磨成“高斯模糊”，短期与其继续打磨旧式“提议—跑分—替换”循环，不如转向确定性过程诊断与上下文经验筛选——它们算不上终局答案，只是这半年碰壁之后绕不开的现实约束。
 
 </div>
 
@@ -68,7 +68,7 @@ related_posts: true
 
 不过真按论文标准铺开实验——把 7 种主流方法、6 款模型丢进十几个公开基准里跑一遍——一个差点让我们推翻前面判断的现象冒了出来：**在硬核编程基准上大家普遍卡壳，可在 SpreadsheetBench、LiveMathematicianBench、AIME 这几个公开基准上，进化方法却能涨出 20 到 40 分。**
 
-起初我们猜测，大概是软件工程任务方差大、那几个高涨幅基准方差小。然而统计结果恰恰相反——那些基准的单次方差一点也不小。那会儿为了赶 ICLR 截稿，我们甚至花了一周时间，试着用基础正确率和方差去拟合一条类似 Scaling Law 的 **“Evolving Law”** 来预测进化收益，结果画出来的散点图怎么看都是一团乱麻。
+起初我们猜测，大概是软件工程任务方差大、那几个高涨幅基准方差小。然而统计结果并非如此——那些基准的单次方差一点也不小。那会儿为了赶 ICLR 截稿，我们甚至花了一周时间，试着用基础正确率和方差去拟合一条类似 Scaling Law 的 **“Evolving Law”** 来预测进化收益，结果画出来的散点图怎么看都是一团乱麻。
 
 机器学习里最朴素的常识又救了我们一次：**底层数据分布都没摸清的时候，在一堆混杂的脏数据上是拟合不出定律的。**
 
@@ -82,7 +82,7 @@ related_posts: true
 
 到这里，前面两块拼图对上了：**评估系统的分辨率，决定了进化循环究竟能留住什么。** 当一把尺子的单次对比标准差动辄落在 2 到 4 分（我们翻了 9 篇论文里的 171 列打榜结果，中位 SOTA 优势恰好只有 3.4 分，且 0 列给出误差棒；Terminal-Bench 上单次运行从 4 个方法里挑对第一名的概率也只有 33%），小幅度的真实改进会被噪声淹没，能在噪声中稳定可辨识、最终留存下来的，往往只剩通吃全场的评测漏洞。
 
-眼看问题越挖越深，我们做了一个干脆的决定：**放弃 ICLR 截稿，改投 ARR。** 顺带着，为了把早期在单台 64 核 256G 开发机上硬塞 64 个并发 Docker 带来的代理超时和缓存争抢清干净，大家索性把整套管线搬上了公司几百核、几 T 内存的大集群，配足单容器资源与网络白名单，趁着长假把几乎所有实验推倒重跑了一遍。重跑完才发现，光把基建修干净，整体通过率就肉眼可见地往上抬了一截——我现在不免怀疑，市面上不少论文里低得不太合理的 Baseline，测出来的有一半是校园网 NAT 的超时率。这 1,030 次独立进化、210 万条轨迹汇总起来，就是现在的 **《分辨率假说（The Resolution Hypothesis）》**。
+眼看问题越挖越深，我们做了一个干脆的决定：**放弃 ICLR 截稿，改投 ARR。** 顺带着，为了把早期在单台 64 核 256G 开发机上硬塞 64 个并发 Docker 带来的代理超时和缓存争抢清干净，大家索性把整套管线搬上了公司几百核、几 T 内存的大集群，配足单容器资源与网络白名单，趁着长假把几乎所有实验推倒重跑了一遍。重跑完才发现，光把基建修干净，整体通过率就明显往上抬了一截——我现在不免怀疑，市面上不少论文里低得不太合理的 Baseline，测出来的有一半是校园网 NAT 的超时率。这 1,030 次独立进化、210 万条轨迹汇总起来，就是现在的 **《分辨率假说（The Resolution Hypothesis）》**。
 
 > **如果你只有 1 分钟：这篇工作和此前说“评测有噪声”的研究差在哪？**
 >
@@ -122,7 +122,7 @@ related_posts: true
 
 <div class="zine-tldr" markdown="1">
 
-**TL;DR:** We set out to build an agent evolution algorithm that worked, only to get tripped up by the comforting illusion of monotonically rising in-loop curves and headline benchmark jumps. Setting the selector aside to blindly sample 100 candidates—and auditing 12 high-gain benchmarks line by line—exposed the underlying measurement mechanism: genuine +11.4 pp skills were already sitting in the pool, while low-resolution selection turned real gains into coin flips and acted as a high-pass filter for evaluation shortcuts (a single sentence recovered 90% of the gain; repairing the graders dropped the median from 17.6 pp to 0.8 pp). We skipped the ICLR deadline, rebuilt our cluster infrastructure, and re-ran 2.1 million trajectories from scratch as _The Resolution Hypothesis_. The closing takes—on discrete-space memory, "Gaussian blur" gating, and where to place long-term bets—aren't offered as settled forecasts, only as what six months of bruised knuckles made hard to unsee.
+**TL;DR:** We set out to build an agent evolution algorithm that worked, only to get tripped up by the comforting illusion of monotonically rising in-loop curves and headline benchmark jumps. Setting the selector aside to blindly sample 100 candidates—and auditing 12 high-gain benchmarks line by line—exposed the underlying measurement mechanism: genuine +11.4 pp skills were already sitting in the pool, while low-resolution selection turned real gains into coin flips and acted as a high-pass filter for evaluation shortcuts (a single sentence recovered 90% of the gain; repairing the graders dropped the median from 17.6 pp to 0.8 pp). We skipped the ICLR deadline, rebuilt our cluster infrastructure, and re-ran 2.1 million trajectories from scratch as _The Resolution Hypothesis_. Three broader takeaways follow: discrete text lacks the near-orthogonal memory of continuous weight space, low-resolution gates grind sharp prompts into a "Gaussian blur," and near-term leverage lies less in tuning old propose–score–replace loops than in deterministic process diagnostics and context-level curation—not settled endgame forecasts, just practical constraints that six months of bruised knuckles made hard to ignore.
 
 </div>
 

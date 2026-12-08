@@ -3,7 +3,7 @@ layout: post
 title: "融合 Triton 内核与 PyTorch 原生算子的两次舍入差异：FP16 吸收效应与弱类型标量"
 title_en: "Two Rounding Divergences Between Fused Triton Kernels and Eager PyTorch: FP16 Absorption and Weak-Scalar Promotion"
 date: 2026-11-23 15:47:00 +0800
-description: "从自回归贪婪解码下 1 ULP 误差滚雪球讲起，还原两次 torch.randn 随机单测未能发现的数值分叉：float16 在 2048 处因 ULP = 2.0 把 + 1 吞成 0，以及多卡张量并行 float32 部分和遇上 Python 原生 float 弱类型标量导致的缩放尾数偏差（工程与排障笔记 · 支持 EN / 中文 一键切换）"
+description: "从自回归贪婪解码下 1 ULP 误差放大讲起，还原两次随机单测未能发现的半精度数值分叉：float16 在 2048 处因 ULP = 2.0 把 + 1 吞成 0，以及多卡张量并行 float32 部分和遇上 Python 原生 float 弱类型标量导致的缩放尾数偏差（工程与排障笔记 · 支持 EN / 中文 一键切换）"
 description_en: "Why 1-ULP rounding differences snowball under greedy decoding, and how two minimal inputs ([2048, 0] in float16 and 27.0 * 0.123 on TP > 1 float32 partial sums) exposed IEEE 754 ULP absorption and PyTorch's weakly-typed Python float promotion. (Engineering & Debugging Notes · Bilingual EN / 中文)"
 tags: pllm pytorch triton debugging
 categories: engineering-notes
@@ -19,7 +19,7 @@ pllm_badge_en: "IEEE 754 & Tensor Parallelism"
 related_posts: true
 ---
 
-<div class="zine-dispatch" data-title-zh="融合 Triton 内核与 PyTorch 原生算子的两次舍入差异：FP16 吸收效应与弱类型标量" data-title-en="Two Rounding Divergences Between Fused Triton Kernels and Eager PyTorch: FP16 Absorption and Weak-Scalar Promotion" data-desc-zh="从自回归贪婪解码下 1 ULP 误差滚雪球讲起，还原两次 torch.randn 随机单测未能发现的数值分叉：float16 在 2048 处因 ULP = 2.0 把 + 1 吞成 0，以及多卡张量并行 float32 部分和遇上 Python 原生 float 弱类型标量导致的缩放尾数偏差（工程与排障笔记 · 支持 EN / 中文 一键切换）" data-desc-en="Why 1-ULP rounding differences snowball under greedy decoding, and how two minimal inputs ([2048, 0] in float16 and 27.0 * 0.123 on TP &gt; 1 float32 partial sums) exposed IEEE 754 ULP absorption and PyTorch's weakly-typed Python float promotion. (Engineering &amp; Debugging Notes · Bilingual EN / 中文)">
+<div class="zine-dispatch" data-title-zh="融合 Triton 内核与 PyTorch 原生算子的两次舍入差异：FP16 吸收效应与弱类型标量" data-title-en="Two Rounding Divergences Between Fused Triton Kernels and Eager PyTorch: FP16 Absorption and Weak-Scalar Promotion" data-desc-zh="从自回归贪婪解码下 1 ULP 误差放大讲起，还原两次随机单测未能发现的半精度数值分叉：float16 在 2048 处因 ULP = 2.0 把 + 1 吞成 0，以及多卡张量并行 float32 部分和遇上 Python 原生 float 弱类型标量导致的缩放尾数偏差（工程与排障笔记 · 支持 EN / 中文 一键切换）" data-desc-en="Why 1-ULP rounding differences snowball under greedy decoding, and how two minimal inputs ([2048, 0] in float16 and 27.0 * 0.123 on TP &gt; 1 float32 partial sums) exposed IEEE 754 ULP absorption and PyTorch's weakly-typed Python float promotion. (Engineering &amp; Debugging Notes · Bilingual EN / 中文)">
   <a class="zine-pill-link" data-i18n-zh="pLLM 项目主页与文档 →" data-i18n-en="pLLM Project &amp; Docs →" href="/pllm/">pLLM 项目主页与文档 →</a>
   <a class="zine-pill-link" data-i18n-zh="全部博客分类索引 →" data-i18n-en="Blog Categories →" href="/blog/">Blog Categories →</a>
 </div>
@@ -28,7 +28,7 @@ related_posts: true
 
 <div class="zine-tldr" markdown="1">
 
-**TL;DR：** 在推理引擎里把多步 PyTorch 原生算子改写成单个融合 Triton 内核时，哪怕两边的数学公式一字不差，“中间值留在 `float32` 寄存器里”与“每一步落回半精度张量”也会在特定输入上算出不同结果。本文从自回归贪婪解码的误差放大效应讲起，复盘两次真实对账排障：一次是 `float16` 输入 `[2048, 0]` 撞上 IEEE 754 的刻度间距（`ULP = 2.0`），导致 `+ 1` 在分步 PyTorch 中被吞成 `0`；另一次是多卡张量并行（`TP > 1`）的 `float32` 部分和缓冲遇上 Python 原生 `float` 标量的“弱类型”规则，使缩放系数 `0.123` 产生尾数分叉。最后总结如何用两三行极简边界探针与切片哨兵补齐 `torch.randn` 随机测试的盲区。
+**TL;DR：** 把多步 PyTorch 算子融成单个 Triton 内核时，即使数学公式完全一致，“中间值留在 `float32` 寄存器”与“每步落回半精度”也会在边界输入上算出不同结果，并在贪婪解码下滚雪球。两次真实对账中，一次是 `float16` 的 `[2048, 0]` 撞上 `ULP = 2.0` 把 `+ 1` 吞成了 `0`，另一次是 `TP > 1` 的 `float32` 部分和遇上 Python 弱类型 `float` 标量导致 `27.0 * 0.123` 尾数分叉。在 `torch.randn` 之外补上两三行边界探针与切片哨兵，就能提前锁死这类舍入和步长盲区。
 
 </div>
 
@@ -45,7 +45,7 @@ related_posts: true
 
 ![静态参考路径与融合 Triton 快路径及贪婪解码误差放大](/assets/img/pllm/blog/assets/personal-03-fig0-zh.svg){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
 
-只要在第 $$t$$ 步恰逢两个候选词的得分咬得很紧，两边差出 `0.0005` 就会选出两个不同的词（比如一边吐出 `"However"`，另一边吐出 `"Therefore"`）；而自回归生成会把第 $$t$$ 步选出的词作为第 $$t+1$$ 步的输入再喂回模型，滚雪球二三十步之后，同一个模型、同一份权重在静态入口和动态入口下会吐出两段毫不相干的话——用户第一反应一定是：“你们的动态内核是不是把权重挂错了？”
+只要在第 $$t$$ 步恰逢两个候选词的得分咬得很紧，两边差出 `0.0005` 就会选出两个不同的词（比如一边吐出 `"However"`，另一边吐出 `"Therefore"`）。自回归生成会把第 $$t$$ 步选出的词作为第 $$t+1$$ 步的输入再喂回模型，滚雪球二三十步之后，同一个模型、同一份权重在静态入口和动态入口下会吐出两段毫不相干的话——用户第一反应一定是：“你们的动态内核是不是把权重挂错了？”
 
 为了守住“同一套权重走哪条入口结果都一致”的底线，我们专门拿极端边界数据给两套路径做了一次逐位对账，结果当场撞出了两处颇具反直觉的浮点差异。
 
@@ -84,19 +84,19 @@ R = torch.tensor([[1.0], [1.0]], dtype=torch.float16, device="cuda")
 b = torch.tensor([1.0], dtype=torch.float16, device="cuda")
 ```
 
-口算一下实数正确答案：$$h W^\top = 2048$$，$$h R = 2048$$，括号里的系数是 $$2048 + 1 - 2048 = 1$$，乘上 $$R^\top = [1, 1]$$ 再加回 $$h = [2048, 0]$$，输出理应是 **`[2049, 1]`**。
+口算一下实数正确答案：$$h W^\top = 2048$$，$$h R = 2048$$，括号里的系数是 $$2048 + 1 - 2048 = 1$$。乘上 $$R^\top = [1, 1]$$ 再加回 $$h = [2048, 0]$$，输出理应是 **`[2049, 1]`**。
 
 跑出来一看：
 
 - 初版融合 Triton 内核输出：**`[2048., 1.]`**（第 0 维落回 `float16` 时舍入为 `2048`，第 1 维是 `1`）；
-- 原生 PyTorch 参考路径输出：**`[2048., 0.]`**——第 1 维的 `1` 凭空消失了！
+- 原生 PyTorch 参考路径输出：**`[2048., 0.]`**——第 1 维的 `1` 凭空消失了。
 
 明明加了一个 `1.0`，怎么算完减法就变成 `0.0` 了？这里要补一个算法同学平时容易忽略的硬件常识：**浮点数的刻度尺不是均匀的，数值越大，相邻两个刻度之间的缝隙就越宽。**
 
 IEEE 754 标准下的 `float16` 只有 16 个比特：1 位符号、5 位指数、10 位尾数。每当数值跨过一个 $$2$$ 的整数次幂，10 位尾数就要负责把这一整段区间均分成 $$2^{10} = 1024$$ 格：
 
 - 在 $$[1, 2)$$ 区间，跨度是 $$1$$，最小刻度间距（1 ULP）是 $$1 / 1024 \approx 0.000977$$，精度足够细；
-- 可一旦数值来到 **$$[2048, 4096)$$（即 $$[2^{11}, 2^{12})$$）区间**，跨度变成了 $$2048$$，均分 $$1024$$ 格之后，**相邻两个 `float16` 可表示数字之间的最小刻度间距正好变成了 `2.0`！**
+- 可一旦数值来到 **$$[2048, 4096)$$（即 $$[2^{11}, 2^{12})$$）区间**，跨度变成了 $$2048$$，均分 $$1024$$ 格之后，**相邻两个 `float16` 可表示数字之间的最小刻度间距正好变成了 `2.0`。**
 
 ![IEEE 754 float16 在 2048 区间的刻度间距与偶数舍入吸收](/assets/img/pllm/blog/assets/personal-03-fig1-zh.svg){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
 
@@ -151,16 +151,16 @@ scaled = corr.to(tl.float32) * scale        # 转成 float32 乘上 0.123 -> 得
 delta = scaled.to(out_ptr.dtype.element_ty) # 转为 output 的类型（TP>1 时保持 float32）
 ```
 
-单卡测试时，两边算出来分毫不差，全是 `3.328125`。可一开多卡 `TP = 2`（`output` 变成 `float32`），传入 `result = 27.0, scale = 0.123`：
+单卡测试时，两边算出来完全一致，恰为 `3.328125`。可一开多卡 `TP = 2`（`output` 变成 `float32`），传入 `result = 27.0, scale = 0.123`：
 
 - 初版 Triton 内核写进 `output` 的值是 **`3.3210001`**；
-- 原生 PyTorch 参考代码写进 `output` 的值却是 **`3.3281250`**！
+- 原生 PyTorch 参考代码写进 `output` 的值却是 **`3.3281250`**。
 
 乍看之下很容易懵：Python 里的原生 `float` 明明是 64 位双精度浮点数，为什么在 PyTorch 里拿 `bfloat16(27.0)` 乘上一个 64 位的 `0.123`，算出来的精度反倒这么粗糙？
 
 这就要提到 PyTorch 类型系统里一条很容易踩坑的规则——**Python 标量的“弱类型（Weakly Typed）”提升机制**。
 
-在早期版本的科学计算库里，只要你写一句 `half_tensor * 0.5`，库看到 `0.5` 是 Python `float`，就会把整张半精度大张量默默升格成 `float32` 甚至 `float64`，导致显存瞬间翻倍。为了防止这种意外升格，PyTorch 规定：**普通的 Python `float` / `int` 字面量没有资格抬高 `Tensor` 的浮点精度**——当你执行 `bfloat16_tensor * 0.123` 时，结果不会变成 `float32`，而是当场截断回 **`bfloat16`**！
+在早期版本的科学计算库里，只要你写一句 `half_tensor * 0.5`，库看到 `0.5` 是 Python `float`，就会把整张半精度大张量默默升格成 `float32` 甚至 `float64`，导致显存瞬间翻倍。为了防止这种意外升格，PyTorch 规定：**普通的 Python `float` / `int` 字面量没有资格抬高 `Tensor` 的浮点精度**——当你执行 `bfloat16_tensor * 0.123` 时，结果不会变成 `float32`，而是当场截断回 **`bfloat16`**。
 
 ![多卡 FP32 部分和缓冲与 PyTorch 弱类型标量截断对比](/assets/img/pllm/blog/assets/personal-03-fig2-zh.svg){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
 
@@ -168,7 +168,7 @@ delta = scaled.to(out_ptr.dtype.element_ty) # 转为 output 的类型（TP>1 时
 
 1. `result * 0.123` 因为 `0.123` 是弱类型 Python `float`，乘法刚算完就已经被截断成了 `bfloat16`（`3.321` 落在 `bfloat16` 网格上最近的数是 `3.328125`）；
 2. 后面的 `.to(torch.float32)` 只是在一个已经丢失了尾数的 `3.328125` 后面补了一串二进制零；
-3. 单卡测试之所以没暴露，是因为单卡的 `output` 也是 `bfloat16`，Triton 算出的精确值 `3.3210001` 在最后写回 `output` 时刚好也被截断成了 `3.328125`，歪打正着掩盖了中间少做的一次舍入！
+3. 单卡测试之所以没暴露，是因为单卡的 `output` 也是 `bfloat16`，Triton 算出的精确值 `3.3210001` 在最后写回 `output` 时刚好也被截断成了 `3.328125`，歪打正着掩盖了中间少做的一次舍入。
 
 定位清楚后，在 Triton 寄存器里补上与 `result * self.scale` 同类型的截断，单卡与多卡便彻底统一了：
 
@@ -191,9 +191,9 @@ delta = scaled.to(out_ptr.dtype.element_ty)
 
 1. **在 `torch.randn` 之外，固定配两组只有 2～4 个元素的“显微镜探针”**：一组专门测跨数量级加减（如 `float16` 下的 `[2048.0, 0.0] + 1.0 - 2048.0`），另一组专门测非二进分数缩放（如 `0.123` 配合 `float32` 输出缓冲），并用 `rtol=0, atol=0` 对照参考实现；
 2. **测非连续视图写回时，在隔壁列埋“哨兵值”**：分配一张两倍宽的缓冲区，先把奇数列填成刺眼的 `-99.0`（`buf[:, 1::2] = -99.0`），再把偶数列视图 `buf[:, ::2]` 传进内核；跑完同时断言偶数列算对了、且奇数列依然雷打不动全是 `-99.0`，任何漏乘 `stride` 的指针越界都会立刻现形；
-3. **端到端对比贪婪解码时锁死批次档位**：如果在整张 7B 模型上对比两条路径的生成文本，务必让两边处在完全相同的批次大小下（命中同一个 CUDA Graph 档位与相同的 cuBLAS 矩阵分块策略），否则基座线性层自身的并行归约顺序变化就会喧宾夺主。
+3. **端到端对比贪婪解码时锁死 batch 档位**：如果在整张 7B 模型上对比两条路径的生成文本，务必让两边处在完全相同的 batch size 下（命中同一个 CUDA Graph 档位与相同的 cuBLAS 矩阵分块策略）。否则基座线性层自身的并行归约顺序变化就会喧宾夺主。
 
-上述内核均已在开源框架 **[pLLM](https://github.com/LinesHogan/pLLM)** 中上线并实卡验证。最后多补一句客观取舍：我们在寄存器里主动加上 `.to(fp16)` 截断，是因为框架内需要保证“静态参考入口”和“动态融合入口”严格产出同一串词；如果你的系统没有对齐旧版非融合算子的历史包袱，单纯追求更低的数值舍入噪声，那么全程保留 `tl.float32` 反而是数学上更准的做法——真正重要的不是教条地选哪一种，而是清楚每一行类型转换到底发生在哪个精度网格上。
+上述内核均已在开源框架 **[pLLM](https://github.com/LinesHogan/pLLM)** 中上线并实卡验证。最后多补一句客观取舍：我们在寄存器里主动加上 `.to(fp16)` 截断，是因为框架内需要保证“静态参考入口”和“动态融合入口”严格产出同一串词。如果你的系统没有对齐旧版非融合算子的历史包袱，单纯追求更低的数值舍入噪声，那么全程保留 `tl.float32` 反而是数学上更准的做法——真正重要的不是教条地选哪一种，而是清楚每一行类型转换到底发生在哪个精度网格上。
 
 </div>
 
@@ -201,7 +201,7 @@ delta = scaled.to(out_ptr.dtype.element_ty)
 
 <div class="zine-tldr" markdown="1">
 
-**TL;DR:** When fusing a chain of PyTorch operators into a single Triton kernel, keeping intermediates in `float32` registers versus rounding back to half precision after each sub-expression can produce different outputs even when the algebraic formula is identical. Starting from why a 1-ULP difference snowballs under `temperature=0` greedy decoding, this note walks through two real numerical mismatches: an IEEE 754 `float16` tick-spacing trap on `[2048, 0]` (`ULP = 2.0`) where `+ 1` is absorbed into `0` in stepwise PyTorch, and a multi-GPU tensor-parallel (`TP > 1`) `float32` partial-sum divergence caused by PyTorch's weakly-typed Python `float` promotion on `27.0 * 0.123`. We close with three tiny deterministic test probes that catch rounding and stride bugs missed by `torch.randn`.
+**TL;DR:** When fusing stepwise PyTorch ops into a single Triton kernel, keeping intermediates in `float32` registers versus rounding back to half precision after each op can diverge on boundary inputs and snowball under greedy decoding. Two real mismatches illustrate this: an IEEE 754 `float16` tick-spacing trap (`ULP = 2.0` at `[2048, 0]`) where stepwise PyTorch swallows `+ 1` into `0`, and a `TP > 1` `float32` partial-sum divergence caused by PyTorch's weakly-typed Python `float` promotion on `27.0 * 0.123`. Pairing `torch.randn` with three tiny deterministic probes and sentinel columns catches these rounding and stride bugs early.
 
 </div>
 
@@ -262,14 +262,14 @@ In exact arithmetic, $$h W^\top = 2048$$, $$h R = 2048$$, the inner coefficient 
 Running both paths on GPU produced:
 
 - Initial fused Triton kernel: **`[2048., 1.]`** (coordinate 0 rounds to `2048` on final `float16` store; coordinate 1 is `1`);
-- Eager PyTorch reference: **`[2048., 0.]`**—the `1` in coordinate 1 vanished completely!
+- Eager PyTorch reference: **`[2048., 0.]`**—the `1` in coordinate 1 vanished completely.
 
 Where did `+ 1.0` go? Here it helps to recall a hardware detail easy to forget in daily ML work: **floating-point ticks are not evenly spaced—the larger the number, the wider the gap between representable values.**
 
 An IEEE 754 `float16` value has 1 sign bit, 5 exponent bits, and 10 explicit mantissa bits. Between any two consecutive powers of two, those 10 mantissa bits divide the interval into $$2^{10} = 1024$$ equal steps:
 
 - On $$[1, 2)$$, the interval width is $$1$$, so adjacent `float16` values sit $$1 / 1024 \approx 0.000977$$ apart;
-- On **$$[2048, 4096)$$ ($$[2^{11}, 2^{12})$$)**, the interval width is $$2048$$, so dividing into $$1024$$ steps makes **the spacing between adjacent `float16` numbers (`1 ULP`) exactly `2.0`!**
+- On **$$[2048, 4096)$$ ($$[2^{11}, 2^{12})$$)**, the interval width is $$2048$$, so dividing into $$1024$$ steps makes **the spacing between adjacent `float16` numbers (`1 ULP`) exactly `2.0`.**
 
 ![Trap 1: IEEE 754 float16 Tick Spacing (ULP = 2.0) Near 2048 Swallows +1.0](/assets/img/pllm/blog/assets/personal-03-fig1-en.svg){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
 
@@ -327,13 +327,13 @@ delta = scaled.to(out_ptr.dtype.element_ty) # Cast to output dtype (stays float3
 On a single GPU (`TP = 1`), both paths wrote `3.328125`. Under `TP = 2` (`output` in `float32`) with `result = 27.0` and `scale = 0.123`:
 
 - Initial Triton kernel wrote **`3.3210001`**;
-- Eager PyTorch wrote **`3.3281250`**!
+- Eager PyTorch wrote **`3.3281250`**.
 
 At first glance that looks backwards: a Python `float` is a 64-bit IEEE double, so why did `bfloat16(27.0) * 0.123` in PyTorch lose _more_ precision than `float32`?
 
 The answer lies in PyTorch's **weakly-typed Python scalar promotion rule**.
 
-If multiplying `half_tensor * 0.5` promoted the entire tensor to `float32` or `float64` just because `0.5` is a Python `float`, half-precision models would silently double their memory footprint everywhere. To prevent accidental upcasting, PyTorch treats bare Python `float` and `int` scalars as **weakly typed**: when multiplied with any floating-point `Tensor` (`float16` or `bfloat16`), **the Python scalar adopts the tensor's lower precision instead of promoting it!**
+If multiplying `half_tensor * 0.5` promoted the entire tensor to `float32` or `float64` just because `0.5` is a Python `float`, half-precision models would silently double their memory footprint everywhere. To prevent accidental upcasting, PyTorch treats bare Python `float` and `int` scalars as **weakly typed**: when multiplied with any floating-point `Tensor` (`float16` or `bfloat16`), **the Python scalar adopts the tensor's lower precision instead of promoting it.**
 
 ![Trap 2: Multi-GPU FP32 Partial Sums Meet PyTorch's Weakly-Typed Python float](/assets/img/pllm/blog/assets/personal-03-fig2-en.svg){: style="display: block; max-width: 100%; height: auto; margin: 1.5rem auto;" }
 
@@ -341,7 +341,7 @@ Tracing `(result * self.scale).to(output.dtype)` with that rule in mind:
 
 1. `result * 0.123` multiplies a `bfloat16` tensor by a weak Python `float`, so the product immediately rounds to `bfloat16` (`3.321` snaps to the nearest `bfloat16` grid point, `3.328125`);
 2. `.to(torch.float32)` simply pads zeros onto an already-rounded `3.328125`;
-3. Single-GPU tests hid the discrepancy because `output` was `bfloat16` too, so Triton's `3.3210001` got rounded to `3.328125` on final store anyway!
+3. Single-GPU tests hid the discrepancy because `output` was `bfloat16` too, so Triton's `3.3210001` got rounded to `3.328125` on final store anyway.
 
 Adding one explicit cast to `hidden_ptr.dtype.element_ty` after scaling inside the Triton kernel aligned single-GPU and multi-GPU paths completely:
 

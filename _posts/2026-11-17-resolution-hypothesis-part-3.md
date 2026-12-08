@@ -51,7 +51,7 @@ related_posts: true
 
 数据直接支持了第一个候选级推论（**P1：候选池中确实存在有效改进**）：
 
-1. **单任务维度存在真实上升空间**：如图 4a 所示，随着候选数 $$K$$ 从 $$1$$ 增至 $$100$$，观测到的 `Quality@K` 曲线超出等质量零假设的 95% 置信带——在 2 小时预算下从 49.2% 升至 61.8%，高出零假设 $$+3.4\text{ pp}$$，与第二篇修补捷径后保留下来的真实涨幅量级一致。
+1. **单任务维度存在真实上升空间**：随着候选数 $$K$$ 从 $$1$$ 增至 $$100$$，观测到的 `Quality@K` 曲线超出等质量零假设的 95% 置信带——在 2 小时预算下从 49.2% 升至 61.8%，高出零假设 $$+3.4\text{ pp}$$，与第二篇修补捷径后保留下来的真实涨幅量级一致。
 2. **池中不仅有局部特化解，也有跨任务泛化的通用 Skill**：`Quality@K` 允许每个任务各选最优解，例如 `seed-058` 在 `mteb-retrieve` 上几乎次次满分，换到其他任务却收效甚微。为排除“一题一策”的巧合，我们将 100 个候选按全部 11 个测试任务的平均收益排序。排在头部的 `seed-027` 和 `seed-099`（详见论文附录 I.1），**跨任务平均高出 Baseline $$+11.4\text{ pp}$$**。
 
 翻开 `seed-027` 的原文，看不到什么抽象的元认知口诀，写的全是工程师排查线上故障后会记下来的工程契约：
@@ -67,7 +67,7 @@ related_posts: true
 
 为避免数据泄露，测试采用独立参考集协议（Independent-Reference Protocol）：选择器只能看到每个候选的前 1~2 次 Rollouts，而它挑出的产物质量，由剩余未见 Rollouts 拟合出的后验值裁定。
 
-结果见下表，可对照图 4b 右侧子图查看：
+不同选择机制的成对准确率与错误接受率汇总如下：
 
 | 选择机制 (Selection Mechanism)              | 成对比较准确率 (Pairwise Acc. %) | 错误接受率 (False Accept. %) |
 | ------------------------------------------- | -------------------------------- | ---------------------------- |
@@ -81,7 +81,7 @@ related_posts: true
 
 数据指向两个结论：
 
-1. **常规执行门控与抛硬币无异**。成对比较中，单次执行得分挑出更优 Skill 的概率为 49.7%，SkillOpt-Lite 和 GEPA 使用的 2 次 Rollouts 门控也只有 48.6%。更棘手的是错误接受率（False Acceptance）：被单次执行分判为“优于基线”而放行的候选中，**62.1% 实际比基线更差**。这也解释了图 4b 曲线为何近乎水平——即便让选择器筛完整个 100 候选池，挑出的产物质量仍不及理想 Oracle 在不到 5 个候选里选出的结果。
+1. **常规执行门控与抛硬币无异**。成对比较中，单次执行得分挑出更优 Skill 的概率为 49.7%，SkillOpt-Lite 和 GEPA 使用的 2 次 Rollouts 门控也只有 48.6%。更棘手的是错误接受率（False Acceptance）：被单次执行分判为“优于基线”而放行的候选中，**62.1% 实际比基线更差**。这也解释了选择器的质量恢复曲线为何近乎水平——即便让选择器筛完整个 100 候选池，挑出的产物质量仍不及理想 Oracle 在不到 5 个候选里选出的结果。
 2. **引入 LLM 裁判通读完整轨迹，同样救不回分辨率**。一个常见直觉是：终端 Pass/Fail 只有 1 比特，信息损失太大，把整段交互轨迹交给大模型裁判读一遍，总能分辨出 Skill 到底帮了忙还是帮了倒忙。然而很遗憾，无论采用单点打分、双向成对比较，还是套用 ACE 的无真值反思模板，三类 LLM 裁判的成对准确率全部落在 45.4%~49.0% 之间，甚至略低于随机盲选。
 
 信息给得更全，判断为何反而不如抛硬币？拆开方差项就能看清机制：单次运行留下的轨迹本身就带着环境采样噪声 $$\epsilon_{\text{env}}$$；让裁判模型从冗杂日志里推断因果，又叠加了一层与之独立的评判噪声 $$\epsilon_{\text{judge}}$$。两层独立噪声的方差只会相加而非抵消（$$\sigma^2_{\text{total}} = \sigma^2_{\text{env}} + \sigma^2_{\text{judge}}$$），总噪声更大，分辨率反而更低。
@@ -90,15 +90,13 @@ related_posts: true
 
 把接近抛硬币的选择器放进多轮进化循环，第一篇观察到的两个现象便会依次出现（对应推论 **P3**）。
 
+第一重效应是**循环内噪声套利（Noise Exploitation）**。贪心规则每轮只接受验证分更高的候选，本质上是在不断截取噪声分布右尾的极值（顺序统计量偏差 $$\max_{t} \epsilon_t$$）。实测中，循环内记录的验证分数一路抬升 $$+6.9\sim 9.0\text{ pp}$$，但同一批产物经过独立 8 倍重测，真实表现始终停在 $$+0.35\sim -3.21\text{ pp}$$ 区间。
+
 ![循环内验证分虚高与 8 倍重评估持平](/resolution-hypothesis/assets/optimism_drift.png){: style="display: block; max-width: 100%; width: auto; height: auto; max-height: 620px; margin: 1.5rem auto; object-fit: contain; border-radius: 8px;" }
 
+第二重效应是**跨运行随机游走（Random Walk）**。所有独立运行从同一初始产物起步（$$\tau_0^2 = 0$$），多轮近乎随机的筛选将不同运行推向产物空间里互不相干的区域。消噪后的运行间方差 $$\hat{\tau}_t^2$$ 随轮次单调扩至 $$4.2\sim 24.5\text{ pp}^2$$，直接导致了第一篇里方法排名的反复洗牌。
+
 ![运行间方差随轮次单调膨胀](/resolution-hypothesis/assets/variance_diffusion.png){: style="display: block; max-width: 100%; width: auto; height: auto; max-height: 620px; margin: 1.5rem auto; object-fit: contain; border-radius: 8px;" }
-
-_（上图：循环内记录的验证分数持续走高，独立 8 倍重评估几乎走平；下图：运行间方差随迭代轮次单调扩散）_
-
-第一重效应是**循环内噪声套利（Noise Exploitation）**。贪心规则每轮只接受验证分更高的候选，本质上是在不断截取噪声分布右尾的极值（顺序统计量偏差 $$\max_{t} \epsilon_t$$）。图 5 中，循环内记录的验证分数（蓝线）一路抬升 $$+6.9\sim 9.0\text{ pp}$$，但同一批产物经过独立 8 倍重测，真实表现（橙线）始终停在 $$+0.35\sim -3.21\text{ pp}$$ 区间。
-
-第二重效应是**跨运行随机游走（Random Walk）**。图 6 中，所有独立运行从同一初始产物起步（$$\tau_0^2 = 0$$），多轮近乎随机的筛选将不同运行推向产物空间里互不相干的区域。消噪后的运行间方差 $$\hat{\tau}_t^2$$ 随轮次单调扩至 $$4.2\sim 24.5\text{ pp}^2$$，直接导致了第一篇里方法排名的反复洗牌。
 
 顺着这个逻辑，人们往往会想到另一个办法：既然贪心门控容易误接受，那把接受门槛调严——加上配对检验或更苛刻的预提交条件——不就稳住了吗？然而事实并非如此。在修复评测后的网格实验中，采用训练集配对检验的 **HarnessLens 在 71 次独立运行里有 47 次退回了初始版本**。收紧门槛并不会提高底层评估器的分辨率，它只是把“因误接受而随机漂移”，换成了“为避免犯错而停在原地”。
 
@@ -170,7 +168,7 @@ Even with a dozen rollouts, finite binary outcomes fluctuate. We fit an Empirica
 
 The results back our first candidate-level prediction (**P1: genuine improvements already sit inside the pool**):
 
-1. **Per-task headroom exists.** In Fig. 4a, as $$K$$ grows from $$1$$ to $$100$$, the observed `Quality@K` curve separates above the 95% band of the equal-quality null—rising from 49.2% to 61.8% under the 2-hour budget, $$+3.4\text{ pp}$$ above the null, matching the post-repair gains from Part 2.
+1. **Per-task headroom exists.** As $$K$$ grows from $$1$$ to $$100$$, the observed `Quality@K` curve separates above the 95% band of the equal-quality null—rising from 49.2% to 61.8% under the 2-hour budget, $$+3.4\text{ pp}$$ above the null, matching the post-repair gains from Part 2.
 2. **The pool holds generalizable skills, not just single-task flukes.** Because `Quality@K` can pick a different winner for each task (for instance, `seed-058` scores 100% on every rollout of `mteb-retrieve` yet helps little elsewhere), we also tested **single shared skills** across all 11 tasks. Ranking all 100 candidates by cross-task average gain puts `seed-027` and `seed-099` at the top (Appendix I.1), where they **beat the baseline by an average of $$+11.4\text{ pp}$$ across tasks**.
 
 Open `seed-027` and there is no abstract metacognitive philosophy in it—just concrete software-engineering habits that read like a post-mortem checklist:
@@ -186,7 +184,7 @@ With posterior ground-truth quality estimated for all 100 skills, we benchmarked
 
 To prevent data leakage, we use an Independent-Reference Protocol: each selector sees only the first 1–2 rollouts of every candidate, while the artifact it chooses is scored using posterior estimates fit on the remaining unseen rollouts.
 
-The table below summarizes the result (also shown in the right panel of Fig. 4b):
+The table below summarizes pairwise accuracy and false acceptance across selectors:
 
 | Selection Mechanism                              | Pairwise Accuracy (%) | False Acceptance Rate (%) |
 | ------------------------------------------------ | --------------------- | ------------------------- |
@@ -200,7 +198,7 @@ The table below summarizes the result (also shown in the right panel of Fig. 4b)
 
 Two findings stand out:
 
-1. **Execution-based selectors perform no better than a coin flip.** In pairwise comparisons, a 1-rollout execution score picks the stronger skill 49.7% of the time; 2 rollouts (as in SkillOpt-Lite and GEPA) sit at 48.6%. Among candidates accepted by a 1-rollout gate as better than baseline, **62.1% are regressions (False Acceptance)**. That explains Fig. 4b: even after scanning all 100 candidates, these selectors recover less quality than an oracle given fewer than 5 candidates.
+1. **Execution-based selectors perform no better than a coin flip.** In pairwise comparisons, a 1-rollout execution score picks the stronger skill 49.7% of the time; 2 rollouts (as in SkillOpt-Lite and GEPA) sit at 48.6%. Among candidates accepted by a 1-rollout gate as better than baseline, **62.1% are regressions (False Acceptance)**. That explains why the selector recovery curves stay nearly flat: even after scanning all 100 candidates, these selectors recover less quality than an oracle given fewer than 5 candidates.
 2. **Reading full trajectories with an LLM judge does not rescue resolution.** The intuition is tempting: terminal Pass/Fail collapses everything into a single bit, so handing a judge model the full execution trace ought to show whether a skill helped. Unfortunately, pointwise scoring, bidirectional pairwise comparison, and ACE's ground-truth-free reflection template all land between 45.4% and 49.0% pairwise accuracy—slightly below random guessing.
 
 Why does giving the judge more information perform worse than flipping a coin? Variance decomposition makes the mechanism clear. The trace already carries environment rollout noise $$\epsilon_{\text{env}}$$. Asking a judge model to infer causality from long logs adds an independent judgment noise term $$\epsilon_{\text{judge}}$$. Independent variances add rather than cancel ($$\sigma^2_{\text{total}} = \sigma^2_{\text{env}} + \sigma^2_{\text{judge}}$$), pushing effective resolution down.
@@ -209,15 +207,13 @@ Why does giving the judge more information perform worse than flipping a coin? V
 
 Drop a coin-flip selector into a multi-round loop, and the two compounding behaviors from Part 1 follow mechanically (confirming prediction **P3**).
 
+First is **in-loop noise exploitation**. Greedy acceptance replaces the incumbent whenever a candidate posts a higher noisy score, harvesting the right tail of the noise distribution—order-statistic bias, $$\max_{t} \epsilon_t$$. Across our runs, the in-loop validation score climbs by $$+6.9\sim 9.0\text{ pp}$$, while independent 8× re-evaluation of the same artifacts stays between $$+0.35$$ and $$-3.21\text{ pp}$$.
+
 ![In-loop validation score inflation vs. flat 8x re-evaluation](/resolution-hypothesis/assets/optimism_drift.png){: style="display: block; max-width: 100%; width: auto; height: auto; max-height: 620px; margin: 1.5rem auto; object-fit: contain; border-radius: 8px;" }
 
+Second is **cross-run random walk**. Every run starts from the same initial artifact ($$\tau_0^2 = 0$$), yet repeated near-random decisions push independent runs into unrelated regions of artifact space. Noise-corrected between-run variance $$\hat{\tau}_t^2$$ grows monotonically to $$4.2\sim 24.5\text{ pp}^2$$, driving the unstable method rankings from Part 1.
+
 ![Between-run variance monotonically diffusing across evolution rounds](/resolution-hypothesis/assets/variance_diffusion.png){: style="display: block; max-width: 100%; width: auto; height: auto; max-height: 620px; margin: 1.5rem auto; object-fit: contain; border-radius: 8px;" }
-
-_(Top: in-loop validation score climbs while independent 8× re-evaluation stays flat. Bottom: between-run variance diffuses monotonically across rounds.)_
-
-First is **in-loop noise exploitation**. Greedy acceptance replaces the incumbent whenever a candidate posts a higher noisy score, harvesting the right tail of the noise distribution—order-statistic bias, $$\max_{t} \epsilon_t$$. In Fig. 5, the algorithm's validation log (blue) climbs by $$+6.9\sim 9.0\text{ pp}$$, while independent 8× re-evaluation of the same artifacts (orange) stays between $$+0.35$$ and $$-3.21\text{ pp}$$.
-
-Second is **cross-run random walk**. In Fig. 6, every run starts from the same initial artifact ($$\tau_0^2 = 0$$), yet repeated near-random decisions push independent runs into unrelated regions of artifact space. Noise-corrected between-run variance $$\hat{\tau}_t^2$$ grows monotonically to $$4.2\sim 24.5\text{ pp}^2$$, driving the unstable method rankings from Part 1.
 
 An obvious response follows: if greedy acceptance drifts on false positives, tighten the gate with paired significance tests or stricter pre-commit rules. Unfortunately, our post-repair grid shows the other side of that trade-off. Under the same noisy evaluator, **HarnessLens—which uses a paired training-set test—reverted to the initial artifact in 47 out of 71 independent runs.** Tightening the gate does not raise measurement resolution; it trades noisy drift for sitting still.
 

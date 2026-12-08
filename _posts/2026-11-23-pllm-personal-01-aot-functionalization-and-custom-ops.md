@@ -3,7 +3,7 @@ layout: post
 title: "自定义算子接入 `torch.compile` 后写入失效：从一次排障看 PyTorch AOT 函数化"
 title_en: "Why Custom Op Writes Disappear Under `torch.compile`: Debugging PyTorch AOT Functionalization"
 date: 2026-11-23 15:49:00 +0800
-description: "想在不打断 torch.compile 整图编译的前提下把中间层激活拷进外部显存池，即时模式下写入正常的 [7, 7, 7, 7] 开启编译后不报错却变回全零。从图编译器的单静态赋值（SSA）要求讲起，拆解 auto_functionalized 的“克隆复印件—执行算子—盖回原件”三步曲，定位旁路字典修改被空白克隆覆盖的原因（工程与排障笔记 · 支持 EN / 中文 一键切换）"
+description: "想在不打断 torch.compile 整图编译的前提下把中间层激活拷进外部显存池，即时模式下写入正常的 [7, 7, 7, 7] 开启编译后不报错却变回全零。从图编译器的单静态赋值（SSA）约束切入，拆解 auto_functionalized 的函数化克隆与写回契约，定位绕过显式参数句柄的旁路修改为何被覆盖（工程与排障笔记 · 支持 EN / 中文 一键切换）"
 description_en: "Copying hidden states out of a torch.compile(fullgraph=True) model via a side-table custom op works in Eager mode, yet silently returns [0, 0, 0, 0] when compiled. Unpacks AOTAutograd's clone-execute-copyback wrapper to show why bypassing formal tensor parameters wipes your writes. (Engineering & Debugging Notes · Bilingual EN / 中文)"
 tags: pllm pytorch triton debugging
 categories: engineering-notes
@@ -19,7 +19,7 @@ pllm_badge_en: "Compiler & Custom Ops"
 related_posts: true
 ---
 
-<div class="zine-dispatch" data-title-zh="自定义算子接入 `torch.compile` 后写入失效：从一次排障看 PyTorch AOT 函数化" data-title-en="Why Custom Op Writes Disappear Under `torch.compile`: Debugging PyTorch AOT Functionalization" data-desc-zh="想在不打断 torch.compile 整图编译的前提下把中间层激活拷进外部显存池，即时模式下写入正常的 [7, 7, 7, 7] 开启编译后不报错却变回全零。从图编译器的单静态赋值（SSA）要求讲起，拆解 auto_functionalized 的“克隆复印件—执行算子—盖回原件”三步曲，定位旁路字典修改被空白克隆覆盖的原因（工程与排障笔记 · 支持 EN / 中文 一键切换）" data-desc-en="Copying hidden states out of a torch.compile(fullgraph=True) model via a side-table custom op works in Eager mode, yet silently returns [0, 0, 0, 0] when compiled. Unpacks AOTAutograd's clone-execute-copyback wrapper to show why bypassing formal tensor parameters wipes your writes. (Engineering &amp; Debugging Notes · Bilingual EN / 中文)">
+<div class="zine-dispatch" data-title-zh="自定义算子接入 `torch.compile` 后写入失效：从一次排障看 PyTorch AOT 函数化" data-title-en="Why Custom Op Writes Disappear Under `torch.compile`: Debugging PyTorch AOT Functionalization" data-desc-zh="想在不打断 torch.compile 整图编译的前提下把中间层激活拷进外部显存池，即时模式下写入正常的 [7, 7, 7, 7] 开启编译后不报错却变回全零。从图编译器的单静态赋值（SSA）约束切入，拆解 auto_functionalized 的函数化克隆与写回契约，定位绕过显式参数句柄的旁路修改为何被覆盖（工程与排障笔记 · 支持 EN / 中文 一键切换）" data-desc-en="Copying hidden states out of a torch.compile(fullgraph=True) model via a side-table custom op works in Eager mode, yet silently returns [0, 0, 0, 0] when compiled. Unpacks AOTAutograd's clone-execute-copyback wrapper to show why bypassing formal tensor parameters wipes your writes. (Engineering &amp; Debugging Notes · Bilingual EN / 中文)">
   <a class="zine-pill-link" data-i18n-zh="pLLM 项目主页与文档 →" data-i18n-en="pLLM Project &amp; Docs →" href="/pllm/">pLLM 项目主页与文档 →</a>
   <a class="zine-pill-link" data-i18n-zh="全部博客分类索引 →" data-i18n-en="Blog Categories →" href="/blog/">Blog Categories →</a>
 </div>
@@ -34,7 +34,7 @@ related_posts: true
 
 > **工程与排障笔记（#1 · 编译与自定义算子）** · [pLLM 项目主页与文档](/pllm/) · [全站博客分类目录](/blog/) · [GitHub 原文 ↗](https://github.com/LinesHogan/pLLM/blob/main/blog/personal/01-aot-functionalization-and-custom-ops.md)
 
-做大模型可解释性分析、激活引导（Steering）或者在线记忆训练时，我们经常需要干一件很朴素的事：在 Transformer 跑到第 $$l$$ 层和第 $$l+1$$ 层交界的 `RMSNorm` 边界时，顺手把这一层的隐藏状态（Hidden States）拷进一块预先分配好的外部显存池 `probe_pool` 里，顺便允许用户在边界上对残差做一点自定义修改。
+做大模型可解释性分析、激活引导（Steering）或者在线记忆训练时，我们经常需要干一件很朴素的事。在 Transformer 跑到第 $$l$$ 层和第 $$l+1$$ 层交界的 `RMSNorm` 边界时，顺手把这一层的隐藏状态（Hidden States）拷进一块预先分配好的外部显存池 `probe_pool` 里。如果用户需要，还可以顺便在边界上对残差做一点自定义修改。
 
 如果只跑单卡实验脚本，直接挂一个 PyTorch 的 `register_forward_hook` 就能收工。但在生产级推理引擎里，模型前向通常要用 `torch.compile(..., fullgraph=True)` 整图编译成一张没有 Python 断图（Graph Break）的静态计算图。整个场景在系统里的位置长这样：
 
@@ -108,7 +108,7 @@ print(probe_pool)  # tensor([0., 0., 0., 0.])  <- 探针池居然还是全零！
 
 我们平时手写 PyTorch 代码，习惯用 `out.copy_()`、`x.add_()` 这类带下划线的原地（In-place）算子，因为能省显存分配。但后端图编译器（比如 Inductor）在做算子融合、指令重排和死代码消除时，最怕的就是“两段代码偷偷改同一块内存”——只要存在隐式的内存别名和原地副作用，编译器就不敢随便挪动任何一条指令的顺序。
 
-因此，现代图编译器都会先做一步叫作 **Functionalization（函数化）** 的变换，把整张图改写成**单静态赋值（SSA，Single Static Assignment）**形式：图里的每一个张量一旦生成就不可变，所有计算都必须变成“吃进旧张量、吐出新张量”的纯函数。
+因此，现代图编译器都会先做一步叫作 **Functionalization（函数化）** 的变换，把整张图改写成**单静态赋值（SSA，Single Static Assignment）**形式。在 SSA 图里，每一个张量一旦生成就不可变，所有计算都必须变成“吃进旧张量、吐出新张量”的纯函数。
 
 对于 PyTorch 自带的原生算子，编译器清楚 `x.add_(1)` 等价于 `x_new = x + 1`；但遇到我们用 `@torch.library.custom_op` 注册的黑盒自定义算子时，编译器看不见算子内部的 Python/C++/Triton 实现，只知道你在装饰器上写了 `mutates_args={"outputs", "writes"}`。
 
@@ -198,11 +198,11 @@ def _routed_probe_copy_kernel(
 
 回头复盘，为什么这个“写了等于白写”的 bug 能躲过我们第一轮端到端 GPU 集成测试？
 
-原因很典型：第一轮测试为了省时间，把“自定义残差改写”“在线适配器”和“激活探针”全挂在同一个测试任务里一起跑。恰好引擎检测到存在复杂的动态残差回调时，会自动切到 `backend="eager"` 配合原生 CUDA Graph 录制，绕开了 Inductor 的 AOT 函数化；直到后来单独测一个“只挂探针、不挂其他组件”的轻量任务时，引擎走回默认的 `torch.compile(backend="inductor")` 主路径，全零的探针池才终于露出了马脚。
+原因很典型：第一轮测试为了省时间，把“自定义残差改写”“在线适配器”和“激活探针”全挂在同一个测试任务里一起跑。恰好引擎检测到存在复杂的动态残差回调时，会自动切到 `backend="eager"` 配合原生 CUDA Graph 录制，绕开了 Inductor 的 AOT 函数化。直到后来单独测一个“只挂探针、不挂其他组件”的轻量任务时，引擎走回默认的 `torch.compile(backend="inductor")` 主路径，全零的探针池才终于露出了马脚。
 
 这也给我们留下了一条便宜又管用的自检习惯：**只要你写了带 `mutates_args` 的 `@torch.library.custom_op`，不管它将来跑不跑 GPU，都在纯 CPU 单测里固定套一行 `torch.compile(fn, backend="aot_eager", fullgraph=True)` 跑一遍非零输入，断言外部缓冲区真的变了。** `aot_eager` 不需要显卡，也不需要等 Inductor 慢吞吞编译 C++/Triton 代码，几十毫秒就能把 AOTAutograd 的“克隆—执行—回写”完整走一遍，任何绕过形参偷改内存的旁路引用都会当场现形。
 
-上述机制对应开源推理框架 **[pLLM](https://github.com/LinesHogan/pLLM)** 中动态切层（`LayerRoute`）的底层实现。客观地说，把 `probe_copy` 拆成边界外的独立算子并非零代价：候选集合里的每一层都会在静态 CUDA Graph 中多留一个轻量内核节点；未命中层虽然只需在片上缓存读两个整数就会立刻退出，但内核发射本身的微秒级开销仍会随候选层数量线性累加，因此在实际工程中更适合按需列出要切换的候选层，而不是偷懒挂满整个模型。
+上述机制对应开源推理框架 **[pLLM](https://github.com/LinesHogan/pLLM)** 中动态切层（`LayerRoute`）的底层实现。客观地说，把 `probe_copy` 拆成边界外的独立算子并非零代价：候选集合里的每一层都会在静态 CUDA Graph 中多留一个轻量内核节点。未命中层虽然只需在片上缓存读两个整数就会立刻退出，但内核发射本身的微秒级开销仍会随候选层数量线性累加，因此在实际工程中更适合按需列出要切换的候选层，而不是偷懒挂满整个模型。
 
 </div>
 
@@ -282,7 +282,7 @@ print(res)         # tensor([7., 7., 7., 7.])  <- Downstream output is fine!
 print(probe_pool)  # tensor([0., 0., 0., 0.])  <- Probe pool is all zeros!
 ```
 
-No exception was raised, no graph break occurred, and `LayerHook.run()` definitely executed—otherwise `res` could not be `[7., 7., 7., 7.]`. Even stranger, if you put `print(self.pool)` right after `self.pool.copy_(h)` inside `run()`, it prints `[7., 7., 7., 7.]`! Yet the microsecond `compiled_step` returns to the caller, `probe_pool` is back to `[0., 0., 0., 0.]`.
+No exception was raised, no graph break occurred, and `LayerHook.run()` definitely executed—otherwise `res` could not be `[7., 7., 7., 7.]`. Even stranger, if you put `print(self.pool)` right after `self.pool.copy_(h)` inside `run()`, it prints `[7., 7., 7., 7.]`. Yet the microsecond `compiled_step` returns to the caller, `probe_pool` is back to `[0., 0., 0., 0.]`.
 
 ---
 

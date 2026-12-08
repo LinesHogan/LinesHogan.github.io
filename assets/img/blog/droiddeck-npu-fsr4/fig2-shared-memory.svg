@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 286" width="100%" role="img" aria-label="Single Android AHardwareBuffer backing a kernel dma-buf shared zero-copy by Qualcomm NPU and Linux Mesa Turnip GPU">
+  <defs>
+    <style>
+      .hd  { font: 700 13px "JetBrains Mono", "SF Mono", Menlo, monospace; }
+      .med { font: 700 12px "JetBrains Mono", "SF Mono", Menlo, monospace; }
+      .sm  { font: 600 10.5px "JetBrains Mono", "SF Mono", Menlo, monospace; }
+    </style>
+    <marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#c084fc"/>
+    </marker>
+    <marker id="arr-o" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#fb923c"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="920" height="286" rx="10" fill="#0d1321"/>
+
+  <!-- TOP: ANDROID ALLOCATOR -->
+  <rect x="255" y="20" width="410" height="56" rx="8" fill="#1e3a5f" stroke="#38bdf8" stroke-width="1.5"/>
+  <text x="460" y="44" text-anchor="middle" class="hd" fill="#e0f2fe">Android AHardwareBuffer</text>
+  <text x="460" y="64" text-anchor="middle" class="sm" fill="#bae6fd">Allocated via system graphics service (no root)</text>
+
+  <line x1="460" y1="76" x2="460" y2="104" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-b)"/>
+
+  <!-- MIDDLE: SHARED DMA-BUF -->
+  <rect x="245" y="108" width="430" height="60" rx="8" fill="#0d3324" stroke="#4ade80" stroke-width="1.8"/>
+  <text x="460" y="133" text-anchor="middle" class="hd" fill="#dcfce7">Single Kernel dma-buf (~33 MB)</text>
+  <text x="460" y="154" text-anchor="middle" class="sm" fill="#86efac">Same physical pages · 0 CPU pixel copies</text>
+
+  <!-- FORK ARROWS -->
+  <path d="M 355 168 L 220 202" fill="none" stroke="#c084fc" stroke-width="2.2" marker-end="url(#arr-p)"/>
+  <path d="M 565 168 L 700 202" fill="none" stroke="#fb923c" stroke-width="2.2" marker-end="url(#arr-o)"/>
+
+  <!-- BOTTOM LEFT: ANDROID NPU -->
+  <rect x="36" y="206" width="368" height="60" rx="8" fill="#2e1a47" stroke="#c084fc" stroke-width="1.5"/>
+  <text x="220" y="231" text-anchor="middle" class="med" fill="#f3e8ff">Android Side · Qualcomm NPU</text>
+  <text x="220" y="251" text-anchor="middle" class="sm" fill="#d8b4fe">Registered directly with QNN runtime</text>
+
+  <!-- BOTTOM RIGHT: LINUX TURNIP GPU -->
+  <rect x="516" y="206" width="368" height="60" rx="8" fill="#3b260b" stroke="#fb923c" stroke-width="1.5"/>
+  <text x="700" y="231" text-anchor="middle" class="med" fill="#ffedd5">Linux Side · Mesa Turnip GPU</text>
+  <text x="700" y="251" text-anchor="middle" class="sm" fill="#fdba74">Same FD imported over local socket</text>
+</svg>
