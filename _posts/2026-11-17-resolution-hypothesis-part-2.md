@@ -3,6 +3,7 @@ layout: post
 title: "分辨率假说（二）：高噪声是个高通滤波器——那些涨了 30 分的 Agent 到底学到了什么？"
 title_en: "The Resolution Hypothesis (Part 2): High Noise Is a High-Pass Filter—What Did Those +30-Point Agents Actually Learn?"
 date: 2026-11-17 19:00:00 +0800
+last_modified_at: 2026-12-08 22:07:54 +0800
 description: "逐行审计 12 个基准的评测器源码与进化产物：往基线后补一句话就能复现 90% 的涨幅，修好评测问题后，中位涨幅从 17.6 pp 降到 0.8 pp。（支持 EN / 中文 一键切换，含 TL;DR）"
 description_en: "A line-by-line audit of graders and evolved artifacts across 12 benchmarks: one sentence recovers 90% of the headline gains, and repairing the graders drops the median from 17.6 pp to 0.8 pp. (Bilingual EN / 中文 with TL;DR)"
 tags: agent-evolution evaluation research
@@ -14,7 +15,7 @@ thumbnail: /resolution-hypothesis/assets/gain_ledger.png
 related_posts: true
 ---
 
-<div class="zine-dispatch" data-title-zh="分辨率假说（二）：高噪声是个高通滤波器——那些涨了 30 分的 Agent 到底学到了什么？" data-title-en="The Resolution Hypothesis (Part 2): High Noise Is a High-Pass Filter—What Did Those +30-Point Agents Actually Learn?">
+<div class="zine-dispatch" data-title-zh="分辨率假说（二）：高噪声是个高通滤波器——那些涨了 30 分的 Agent 到底学到了什么？" data-title-en="The Resolution Hypothesis (Part 2): High Noise Is a High-Pass Filter—What Did Those +30-Point Agents Actually Learn?" data-published="{{ page.date | date: '%Y-%m-%d' }}" data-updated="{{ page.last_modified_at | default: page.date | date: '%Y-%m-%d' }}">
   <a class="zine-pill-link" data-i18n-zh="论文 arXiv:2611.23068 ↗" data-i18n-en="Paper · arXiv:2611.23068 ↗" href="https://arxiv.org/abs/2611.23068" target="_blank" rel="noopener">论文 arXiv:2611.23068 ↗</a>
   <div class="zine-lang-switch" role="group" aria-label="Language">
     <button type="button" class="zine-lang-btn" data-lang-target="en" aria-pressed="false">EN</button>

@@ -2,7 +2,8 @@
 layout: post
 title: "我们本来想做一个 Agent 进化算法，最后却给这个领域做了一次全面体检"
 title_en: "We Set Out to Build an Agent Evolution Algorithm—and Ended Up Running a Full-Body Diagnostic on the Field"
-date: 2026-11-18 12:00:00 +0800
+date: 2026-11-18 23:20:28 +0800
+last_modified_at: 2026-12-08 22:07:54 +0800
 description: "从折腾新的 Agent 元进化算法，到在两百多万条容器轨迹里把评估分辨率拆解清楚：一份《分辨率假说》的幕后手记，以及三个带点个人偏见的判断。（支持 EN / 中文 一键切换，含 TL;DR）"
 description_en: "From trying to build a new meta-evolution algorithm to auditing evaluation resolution across 2.1 million trajectories: the story behind The Resolution Hypothesis, plus three personal takes. (Bilingual EN / 中文 with TL;DR)"
 tags: agent-evolution evaluation research
@@ -14,7 +15,7 @@ thumbnail: /resolution-hypothesis/assets/optimism_drift.png
 related_posts: true
 ---
 
-<div class="zine-dispatch" data-title-zh="我们本来想做一个 Agent 进化算法，最后却给这个领域做了一次全面体检" data-title-en="We Set Out to Build an Agent Evolution Algorithm—and Ended Up Running a Full-Body Diagnostic on the Field">
+<div class="zine-dispatch" data-title-zh="我们本来想做一个 Agent 进化算法，最后却给这个领域做了一次全面体检" data-title-en="We Set Out to Build an Agent Evolution Algorithm—and Ended Up Running a Full-Body Diagnostic on the Field" data-published="{{ page.date | date: '%Y-%m-%d' }}" data-updated="{{ page.last_modified_at | default: page.date | date: '%Y-%m-%d' }}">
   <a class="zine-pill-link" data-i18n-zh="论文 arXiv:2611.23068 ↗" data-i18n-en="Paper · arXiv:2611.23068 ↗" href="https://arxiv.org/abs/2611.23068" target="_blank" rel="noopener">论文 arXiv:2611.23068 ↗</a>
   <div class="zine-lang-switch" role="group" aria-label="Language">
     <button type="button" class="zine-lang-btn" data-lang-target="en" aria-pressed="false">EN</button>

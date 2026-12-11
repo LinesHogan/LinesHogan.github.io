@@ -3,6 +3,7 @@ layout: post
 title: "把编译器的寄存器染色搬进 GPU 显存池：打穿 FX Graph、O(2N) → O(N+1) 与 Triton 原生稀疏 IO"
 title_en: "Bringing Compiler Register Coloring to GPU VRAM Pools: Opening Up FX Graphs, O(2N) → O(N+1), and Triton-Native Sparse IO"
 date: 2026-12-04 23:17:00 +0800
+last_modified_at: 2026-12-08 17:26:00 +0800
 description: "用 torch.fx 在启动期看清字段存活区间与写范围后，GPU 状态池可退化为编译器寄存器图着色（4B In-Place TTT 状态池从 5.65 GiB 减半至 2.86 GiB，同预算可并发 bs=8 @ 234.38 tok/s），稀疏大表则自动落进冻结 CUDA Graph 内的两级 Triton 稀疏池（系统与架构专栏 · 支持 EN / 中文 一键切换）"
 description_en: "When a multi-tenant serving engine hosts stateful models, guarding against mid-step preemption and concurrent readers naturally calls for Copy-on-Write (CoW), keeping a shadow page per... (Systems & Architecture · Bilingual EN / 中文)"
 tags: pllm vllm inference-systems
@@ -19,7 +20,7 @@ pllm_badge_en: "Deep Dive · Register Coloring & Sparse IO"
 related_posts: true
 ---
 
-<div class="zine-dispatch" data-title-zh="把编译器的寄存器染色搬进 GPU 显存池：打穿 FX Graph、O(2N) → O(N+1) 与 Triton 原生稀疏 IO" data-title-en="Bringing Compiler Register Coloring to GPU VRAM Pools: Opening Up FX Graphs, O(2N) → O(N+1), and Triton-Native Sparse IO" data-desc-zh="用 torch.fx 在启动期看清字段存活区间与写范围后，GPU 状态池可退化为编译器寄存器图着色（4B In-Place TTT 状态池从 5.65 GiB 减半至 2.86 GiB，同预算可并发 bs=8 @ 234.38 tok/s），稀疏大表则自动落进冻结 CUDA Graph 内的两级 Triton 稀疏池（系统与架构专栏 · 支持 EN / 中文 一键切换）" data-desc-en="When a multi-tenant serving engine hosts stateful models, guarding against mid-step preemption and concurrent readers naturally calls for Copy-on-Write (CoW), keeping a shadow page per... (Systems &amp; Architecture · Bilingual EN / 中文)">
+<div class="zine-dispatch" data-title-zh="把编译器的寄存器染色搬进 GPU 显存池：打穿 FX Graph、O(2N) → O(N+1) 与 Triton 原生稀疏 IO" data-title-en="Bringing Compiler Register Coloring to GPU VRAM Pools: Opening Up FX Graphs, O(2N) → O(N+1), and Triton-Native Sparse IO" data-desc-zh="用 torch.fx 在启动期看清字段存活区间与写范围后，GPU 状态池可退化为编译器寄存器图着色（4B In-Place TTT 状态池从 5.65 GiB 减半至 2.86 GiB，同预算可并发 bs=8 @ 234.38 tok/s），稀疏大表则自动落进冻结 CUDA Graph 内的两级 Triton 稀疏池（系统与架构专栏 · 支持 EN / 中文 一键切换）" data-desc-en="When a multi-tenant serving engine hosts stateful models, guarding against mid-step preemption and concurrent readers naturally calls for Copy-on-Write (CoW), keeping a shadow page per... (Systems &amp; Architecture · Bilingual EN / 中文)" data-published="2026-12-04" data-updated="2026-12-08">
   <a class="zine-pill-link" data-i18n-zh="pLLM 项目主页与文档 →" data-i18n-en="pLLM Project &amp; Docs →" href="/pllm/">pLLM 项目主页与文档 →</a>
   <a class="zine-pill-link" data-i18n-zh="全部博客分类索引 →" data-i18n-en="Blog Categories →" href="/blog/">Blog Categories →</a>
 </div>

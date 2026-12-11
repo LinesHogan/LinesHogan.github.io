@@ -698,6 +698,14 @@ h1.post-title {
   color: var(--zine-muted);
 }
 
+.post .post-meta .zine-meta-updated {
+  color: var(--zine-ink-2);
+}
+
+.post .post-meta .zine-meta-sep {
+  opacity: 0.65;
+}
+
 .post-list li .post-tags,
 .post .post-tags {
   display: flex;

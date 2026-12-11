@@ -2,7 +2,8 @@
 layout: post
 title: "Continuous Batching 下的行坐标还原：实测 vLLM `attn_metadata` 与图内零同步反解"
 title_en: "Reconstructing Token Coordinates Under Continuous Batching: Probing vLLM's `attn_metadata` and Sync-Free In-Graph Inversion"
-date: 2026-12-02 16:21:00 +0800
+date: 2026-11-08 12:21:00 +0800
+last_modified_at: 2026-12-08 22:05:09 +0800
 description: "示范如何用 5 步最小混批探针与单请求 MSE 对账测清 attn_metadata 的真实语义；从 CSR 行偏移出发推导图内零同步 searchsorted 坐标还原、边界夹紧抽页与 slot_mapping = -1 读写控制，并划分与上游三整数路由的职责边界（系统与架构专栏 · 支持 EN / 中文 一键切换）"
 description_en: "Under continuous batching, the engine flattens all active requests into one 1D tensor [N_pad, H] (Systems & Architecture · Bilingual EN / 中文)"
 tags: pllm vllm inference-systems
@@ -19,7 +20,7 @@ pllm_badge_en: "Deep Dive · Unpacking Jagged Batches"
 related_posts: true
 ---
 
-<div class="zine-dispatch" data-title-zh="Continuous Batching 下的行坐标还原：实测 vLLM `attn_metadata` 与图内零同步反解" data-title-en="Reconstructing Token Coordinates Under Continuous Batching: Probing vLLM's `attn_metadata` and Sync-Free In-Graph Inversion" data-desc-zh="示范如何用 5 步最小混批探针与单请求 MSE 对账测清 attn_metadata 的真实语义；从 CSR 行偏移出发推导图内零同步 searchsorted 坐标还原、边界夹紧抽页与 slot_mapping = -1 读写控制，并划分与上游三整数路由的职责边界（系统与架构专栏 · 支持 EN / 中文 一键切换）" data-desc-en="Under continuous batching, the engine flattens all active requests into one 1D tensor [N_pad, H] (Systems &amp; Architecture · Bilingual EN / 中文)">
+<div class="zine-dispatch" data-title-zh="Continuous Batching 下的行坐标还原：实测 vLLM `attn_metadata` 与图内零同步反解" data-title-en="Reconstructing Token Coordinates Under Continuous Batching: Probing vLLM's `attn_metadata` and Sync-Free In-Graph Inversion" data-desc-zh="示范如何用 5 步最小混批探针与单请求 MSE 对账测清 attn_metadata 的真实语义；从 CSR 行偏移出发推导图内零同步 searchsorted 坐标还原、边界夹紧抽页与 slot_mapping = -1 读写控制，并划分与上游三整数路由的职责边界（系统与架构专栏 · 支持 EN / 中文 一键切换）" data-desc-en="Under continuous batching, the engine flattens all active requests into one 1D tensor [N_pad, H] (Systems &amp; Architecture · Bilingual EN / 中文)" data-published="2026-11-08" data-updated="2026-12-08">
   <a class="zine-pill-link" data-i18n-zh="pLLM 项目主页与文档 →" data-i18n-en="pLLM Project &amp; Docs →" href="/pllm/">pLLM 项目主页与文档 →</a>
   <a class="zine-pill-link" data-i18n-zh="全部博客分类索引 →" data-i18n-en="Blog Categories →" href="/blog/">Blog Categories →</a>
 </div>

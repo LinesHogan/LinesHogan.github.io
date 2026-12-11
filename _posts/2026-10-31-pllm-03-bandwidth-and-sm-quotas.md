@@ -2,7 +2,8 @@
 layout: post
 title: "为什么 32 个线程块跑赢 9,600 个，跳过 23% 的词却省不下 1 毫秒？——continuous batching 下的带宽与 SM 配额拆解"
 title_en: "Why 32 Thread Blocks Beat 9,600—and Skipping 23% of Tokens Saves Zero Time: Bandwidth and SM Quotas in Continuous Batching"
-date: 2026-12-02 16:27:00 +0800
+date: 2026-10-31 12:27:00 +0800
+last_modified_at: 2026-12-08 22:05:09 +0800
 description: "建立“外部慢速 PCIe vs 片内 466 MB/层权重流”的双瓶颈模型：推导非抢占式 SM 槽位为何会被 9,600 个查表块塞满饿死矩阵乘，以及部分动态跳层为何省不下时间且暗藏概率分布漂移（系统与架构专栏 · 支持 EN / 中文 一键切换）"
 description_en: 'Two optimization habits learned from single-kernel micro-benchmarks both invert inside a dual-stream continuous batching engine: "launch thousands of CTAs to hide memory latency" and "let... (Systems & Architecture · Bilingual EN / 中文)'
 tags: pllm vllm inference-systems
@@ -19,7 +20,7 @@ pllm_badge_en: "Deep Dive · Bandwidth & Quotas"
 related_posts: true
 ---
 
-<div class="zine-dispatch" data-title-zh="为什么 32 个线程块跑赢 9,600 个，跳过 23% 的词却省不下 1 毫秒？——continuous batching 下的带宽与 SM 配额拆解" data-title-en="Why 32 Thread Blocks Beat 9,600—and Skipping 23% of Tokens Saves Zero Time: Bandwidth and SM Quotas in Continuous Batching" data-desc-zh="建立“外部慢速 PCIe vs 片内 466 MB/层权重流”的双瓶颈模型：推导非抢占式 SM 槽位为何会被 9,600 个查表块塞满饿死矩阵乘，以及部分动态跳层为何省不下时间且暗藏概率分布漂移（系统与架构专栏 · 支持 EN / 中文 一键切换）" data-desc-en="Two optimization habits learned from single-kernel micro-benchmarks both invert inside a dual-stream continuous batching engine: &quot;launch thousands of CTAs to hide memory latency&quot; and &quot;let... (Systems &amp; Architecture · Bilingual EN / 中文)">
+<div class="zine-dispatch" data-title-zh="为什么 32 个线程块跑赢 9,600 个，跳过 23% 的词却省不下 1 毫秒？——continuous batching 下的带宽与 SM 配额拆解" data-title-en="Why 32 Thread Blocks Beat 9,600—and Skipping 23% of Tokens Saves Zero Time: Bandwidth and SM Quotas in Continuous Batching" data-desc-zh="建立“外部慢速 PCIe vs 片内 466 MB/层权重流”的双瓶颈模型：推导非抢占式 SM 槽位为何会被 9,600 个查表块塞满饿死矩阵乘，以及部分动态跳层为何省不下时间且暗藏概率分布漂移（系统与架构专栏 · 支持 EN / 中文 一键切换）" data-desc-en="Two optimization habits learned from single-kernel micro-benchmarks both invert inside a dual-stream continuous batching engine: &quot;launch thousands of CTAs to hide memory latency&quot; and &quot;let... (Systems &amp; Architecture · Bilingual EN / 中文)" data-published="2026-10-31" data-updated="2026-12-08">
   <a class="zine-pill-link" data-i18n-zh="pLLM 项目主页与文档 →" data-i18n-en="pLLM Project &amp; Docs →" href="/pllm/">pLLM 项目主页与文档 →</a>
   <a class="zine-pill-link" data-i18n-zh="全部博客分类索引 →" data-i18n-en="Blog Categories →" href="/blog/">Blog Categories →</a>
 </div>

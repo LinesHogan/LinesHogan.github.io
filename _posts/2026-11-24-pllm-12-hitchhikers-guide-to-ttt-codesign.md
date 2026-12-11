@@ -2,7 +2,8 @@
 layout: post
 title: "TTT 漫游指南：参数化记忆算法的硬件协同设计笔记"
 title_en: "The Hitchhiker's Guide to Fast TTT: Co-Designing Parametric Memory with the Machine"
-date: 2026-12-02 16:18:00 +0800
+date: 2026-11-24 18:18:00 +0800
+last_modified_at: 2026-12-08 22:05:09 +0800
 description: "以一个“让生成贴近历史记忆”的参数化记忆 TTT 为例，在框架无关的前提下分五步同步权衡表达力、训练稳定性与 GPU 带宽（状态几何与分块、lag=1 多版本重叠、隐空间目标与 5 行保序位变换、宿主机大表与步首有界独立传输、静态图与行隔离），并附供研究者与 Coding Agent 在动手前讨论的 6 问协同设计清单（系统与架构专栏 · 支持 EN / 中文 一键切换）"
 description_en: "Many Test-Time Training (TTT) algorithms read cleanly in single-request scripts yet slow down by an order of magnitude inside a concurrent serving engine (Systems & Architecture · Bilingual EN / 中文)"
 tags: pllm vllm inference-systems
@@ -19,7 +20,7 @@ pllm_badge_en: "Co-Design · Algorithms & Systems"
 related_posts: true
 ---
 
-<div class="zine-dispatch" data-title-zh="TTT 漫游指南：参数化记忆算法的硬件协同设计笔记" data-title-en="The Hitchhiker's Guide to Fast TTT: Co-Designing Parametric Memory with the Machine" data-desc-zh="以一个“让生成贴近历史记忆”的参数化记忆 TTT 为例，在框架无关的前提下分五步同步权衡表达力、训练稳定性与 GPU 带宽（状态几何与分块、lag=1 多版本重叠、隐空间目标与 5 行保序位变换、宿主机大表与步首有界独立传输、静态图与行隔离），并附供研究者与 Coding Agent 在动手前讨论的 6 问协同设计清单（系统与架构专栏 · 支持 EN / 中文 一键切换）" data-desc-en="Many Test-Time Training (TTT) algorithms read cleanly in single-request scripts yet slow down by an order of magnitude inside a concurrent serving engine (Systems &amp; Architecture · Bilingual EN / 中文)">
+<div class="zine-dispatch" data-title-zh="TTT 漫游指南：参数化记忆算法的硬件协同设计笔记" data-title-en="The Hitchhiker's Guide to Fast TTT: Co-Designing Parametric Memory with the Machine" data-desc-zh="以一个“让生成贴近历史记忆”的参数化记忆 TTT 为例，在框架无关的前提下分五步同步权衡表达力、训练稳定性与 GPU 带宽（状态几何与分块、lag=1 多版本重叠、隐空间目标与 5 行保序位变换、宿主机大表与步首有界独立传输、静态图与行隔离），并附供研究者与 Coding Agent 在动手前讨论的 6 问协同设计清单（系统与架构专栏 · 支持 EN / 中文 一键切换）" data-desc-en="Many Test-Time Training (TTT) algorithms read cleanly in single-request scripts yet slow down by an order of magnitude inside a concurrent serving engine (Systems &amp; Architecture · Bilingual EN / 中文)" data-published="2026-11-24" data-updated="2026-12-08">
   <a class="zine-pill-link" data-i18n-zh="pLLM 项目主页与文档 →" data-i18n-en="pLLM Project &amp; Docs →" href="/pllm/">pLLM 项目主页与文档 →</a>
   <a class="zine-pill-link" data-i18n-zh="全部博客分类索引 →" data-i18n-en="Blog Categories →" href="/blog/">Blog Categories →</a>
 </div>

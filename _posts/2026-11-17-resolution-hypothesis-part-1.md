@@ -3,6 +3,7 @@ layout: post
 title: "分辨率假说（一）：Agent 自进化为什么总在“原地踏步”？"
 title_en: "The Resolution Hypothesis (Part 1): Why Does Agent Self-Evolution Keep Running in Place?"
 date: 2026-11-17 18:00:00 +0800
+last_modified_at: 2026-12-08 22:07:54 +0800
 description: "基于 6 个模型、7 种框架与 13 个基准的 1,030 次独立进化实验拆解单次得分方差：为什么单次评估的标准差高于大多数方法之间的真实差距。（支持 EN / 中文 一键切换，含 TL;DR）"
 description_en: "Decomposing single-run variance across 1,030 independent evolution runs spanning 6 models, 7 frameworks, and 13 benchmarks: why one run's standard deviation exceeds the true gap between most methods. (Bilingual EN / 中文 with TL;DR)"
 tags: agent-evolution evaluation research
@@ -14,7 +15,7 @@ thumbnail: /resolution-hypothesis/assets/noise.png
 related_posts: true
 ---
 
-<div class="zine-dispatch" data-title-zh="分辨率假说（一）：Agent 自进化为什么总在“原地踏步”？" data-title-en="The Resolution Hypothesis (Part 1): Why Does Agent Self-Evolution Keep Running in Place?">
+<div class="zine-dispatch" data-title-zh="分辨率假说（一）：Agent 自进化为什么总在“原地踏步”？" data-title-en="The Resolution Hypothesis (Part 1): Why Does Agent Self-Evolution Keep Running in Place?" data-published="{{ page.date | date: '%Y-%m-%d' }}" data-updated="{{ page.last_modified_at | default: page.date | date: '%Y-%m-%d' }}">
   <a class="zine-pill-link" data-i18n-zh="论文 arXiv:2611.23068 ↗" data-i18n-en="Paper · arXiv:2611.23068 ↗" href="https://arxiv.org/abs/2611.23068" target="_blank" rel="noopener">论文 arXiv:2611.23068 ↗</a>
   <div class="zine-lang-switch" role="group" aria-label="Language">
     <button type="button" class="zine-lang-btn" data-lang-target="en" aria-pressed="false">EN</button>

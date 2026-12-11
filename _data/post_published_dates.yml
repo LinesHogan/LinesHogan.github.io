@@ -1,0 +1,27 @@
+# Manual initial published dates for historical posts whose origins predate their batch blog commit.
+# Keys match each post's URL slug (`/blog/<year>/<slug>/`).
+# Values accept "YYYY-MM-DD" or "YYYY-MM-DD HH:MM:SS +0800".
+# Any post not listed here automatically derives its published date from git first-commit history.
+# Last modified dates (`last_modified_at`) are always derived automatically from git history.
+
+# pLLM series (traced to earliest predecessor design/audit doc or engineering milestone in LinesHogan/pLLM)
+pllm-06-cuda-graph-pointer-smuggling: "2026-08-31" # doc/ptts-stable-packed-state-view.md (23d38226)
+pllm-05-compiler-and-host-jujitsu: "2026-09-10" # doc/guides/overlays-and-replay.md (90ce4842)
+pllm-11-ptts-beyond-paged-attention: "2026-09-12" # doc/research-aer-paged-state.md (df6bfba3)
+pllm-07-gpu-mvcc-and-rcu: "2026-10-04" # doc/design/e1-cross-process-page-authorization.md (437896e6)
+pllm-personal-01-aot-functionalization-and-custom-ops: "2026-10-20" # AOT functionalization guard (ec6eb29d)
+pllm-personal-02-early-exit-triton-vs-conditional-cudagraph: "2026-10-25" # traced layer route / early exit (004353c8)
+pllm-02-forty-lines-over-polyhedral-ir: "2026-10-27" # retire Region & ISL for longest-path (7d9562f3)
+pllm-personal-04-mvcc-pins-preemption-and-batch-dedup: "2026-10-29" # scheduler preemption replay & guard (b1df6a29)
+pllm-03-bandwidth-and-sm-quotas: "2026-10-31" # bounded-staging gate & CTA quotas (bb2491e2)
+pllm-08-attention-from-gqa-to-mla: "2026-11-04" # native FA2 window & sparse KV (5e9bed2c)
+pllm-01-after-the-bitter-lesson: "2026-11-05" # new positioning README narrative (ea6dbedd)
+pllm-personal-03-fp16-bf16-rounding-traps-in-fused-kernels: "2026-11-06" # FP32 partial-row accumulation fix (ec177db4)
+pllm-04-sampler-tail-and-bit-hack: "2026-11-07" # fold logit additions into sampler copy (810ecd35)
+pllm-09-anatomy-of-attn-metadata: "2026-11-08" # packed-row columns & tap selections (22f92e6b)
+pllm-10-schedule-as-data-verification: "2026-11-11" # check_on_gpu batch-invariant isolation (d0353f9c)
+
+# Site-local historical posts whose original writing date preceded their batch commit (72f01a5 on 2026-11-18)
+resolution-hypothesis-part-1: "2026-11-17 18:00:00 +0800"
+resolution-hypothesis-part-2: "2026-11-17 19:00:00 +0800"
+resolution-hypothesis-part-3: "2026-11-17 20:00:00 +0800"

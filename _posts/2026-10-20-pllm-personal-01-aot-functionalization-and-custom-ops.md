@@ -2,7 +2,8 @@
 layout: post
 title: "自定义算子接入 `torch.compile` 后写入失效：从一次排障看 PyTorch AOT 函数化"
 title_en: "Why Custom Op Writes Disappear Under `torch.compile`: Debugging PyTorch AOT Functionalization"
-date: 2026-12-02 16:49:00 +0800
+date: 2026-10-20 12:49:00 +0800
+last_modified_at: 2026-12-08 22:05:09 +0800
 description: "想在不打断 torch.compile 整图编译的前提下把中间层激活拷进外部显存池，即时模式下写入正常的 [7, 7, 7, 7] 开启编译后不报错却变回全零。从图编译器的单静态赋值（SSA）约束切入，拆解 auto_functionalized 的函数化克隆与写回契约，定位绕过显式参数句柄的旁路修改为何被覆盖（工程与排障笔记 · 支持 EN / 中文 一键切换）"
 description_en: "Copying hidden states out of a torch.compile(fullgraph=True) model via a side-table custom op works in Eager mode, yet silently returns [0, 0, 0, 0] when compiled. Unpacks AOTAutograd's clone-execute-copyback wrapper to show why bypassing formal tensor parameters wipes your writes. (Engineering & Debugging Notes · Bilingual EN / 中文)"
 tags: pllm pytorch triton debugging
@@ -19,7 +20,7 @@ pllm_badge_en: "Compiler & Custom Ops"
 related_posts: true
 ---
 
-<div class="zine-dispatch" data-title-zh="自定义算子接入 `torch.compile` 后写入失效：从一次排障看 PyTorch AOT 函数化" data-title-en="Why Custom Op Writes Disappear Under `torch.compile`: Debugging PyTorch AOT Functionalization" data-desc-zh="想在不打断 torch.compile 整图编译的前提下把中间层激活拷进外部显存池，即时模式下写入正常的 [7, 7, 7, 7] 开启编译后不报错却变回全零。从图编译器的单静态赋值（SSA）约束切入，拆解 auto_functionalized 的函数化克隆与写回契约，定位绕过显式参数句柄的旁路修改为何被覆盖（工程与排障笔记 · 支持 EN / 中文 一键切换）" data-desc-en="Copying hidden states out of a torch.compile(fullgraph=True) model via a side-table custom op works in Eager mode, yet silently returns [0, 0, 0, 0] when compiled. Unpacks AOTAutograd's clone-execute-copyback wrapper to show why bypassing formal tensor parameters wipes your writes. (Engineering &amp; Debugging Notes · Bilingual EN / 中文)">
+<div class="zine-dispatch" data-title-zh="自定义算子接入 `torch.compile` 后写入失效：从一次排障看 PyTorch AOT 函数化" data-title-en="Why Custom Op Writes Disappear Under `torch.compile`: Debugging PyTorch AOT Functionalization" data-desc-zh="想在不打断 torch.compile 整图编译的前提下把中间层激活拷进外部显存池，即时模式下写入正常的 [7, 7, 7, 7] 开启编译后不报错却变回全零。从图编译器的单静态赋值（SSA）约束切入，拆解 auto_functionalized 的函数化克隆与写回契约，定位绕过显式参数句柄的旁路修改为何被覆盖（工程与排障笔记 · 支持 EN / 中文 一键切换）" data-desc-en="Copying hidden states out of a torch.compile(fullgraph=True) model via a side-table custom op works in Eager mode, yet silently returns [0, 0, 0, 0] when compiled. Unpacks AOTAutograd's clone-execute-copyback wrapper to show why bypassing formal tensor parameters wipes your writes. (Engineering &amp; Debugging Notes · Bilingual EN / 中文)" data-published="2026-10-20" data-updated="2026-12-08">
   <a class="zine-pill-link" data-i18n-zh="pLLM 项目主页与文档 →" data-i18n-en="pLLM Project &amp; Docs →" href="/pllm/">pLLM 项目主页与文档 →</a>
   <a class="zine-pill-link" data-i18n-zh="全部博客分类索引 →" data-i18n-en="Blog Categories →" href="/blog/">Blog Categories →</a>
 </div>

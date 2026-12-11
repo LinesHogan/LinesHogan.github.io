@@ -2,7 +2,8 @@
 layout: post
 title: "《苦涩的教训》还有后半句：当商业推理退回“脏先验”，真正卡脖子的是引擎试错税"
 title_en: "The Second Half of the Bitter Lesson: Why Commercial Inference Is Returning to Dirty Priors, and Why Engine Forks Break the Economics of Search"
-date: 2026-12-02 16:29:00 +0800
+date: 2026-11-05 12:29:00 +0800
+last_modified_at: 2026-12-08 22:05:09 +0800
 description: "单晶体管造价企稳与 800:1 算存比把训练与推理拉向相反的经济轨道，促成多元语法查表、跨层索引复用与在线快权重回潮；当编码智能体让局部先验变成可规模化搜索时，无状态引擎征收的“三周拉分支税”成了新瓶颈（系统与架构专栏 · 支持 EN / 中文 一键切换）"
 description_en: "Richard Sutton's Bitter Lesson rests on one physical premise: hardware cost per unit of computation falls exponentially (Systems & Architecture · Bilingual EN / 中文)"
 tags: pllm vllm inference-systems
@@ -19,7 +20,7 @@ pllm_badge_en: "Position"
 related_posts: true
 ---
 
-<div class="zine-dispatch" data-title-zh="《苦涩的教训》还有后半句：当商业推理退回“脏先验”，真正卡脖子的是引擎试错税" data-title-en="The Second Half of the Bitter Lesson: Why Commercial Inference Is Returning to Dirty Priors, and Why Engine Forks Break the Economics of Search" data-desc-zh="单晶体管造价企稳与 800:1 算存比把训练与推理拉向相反的经济轨道，促成多元语法查表、跨层索引复用与在线快权重回潮；当编码智能体让局部先验变成可规模化搜索时，无状态引擎征收的“三周拉分支税”成了新瓶颈（系统与架构专栏 · 支持 EN / 中文 一键切换）" data-desc-en="Richard Sutton's Bitter Lesson rests on one physical premise: hardware cost per unit of computation falls exponentially (Systems &amp; Architecture · Bilingual EN / 中文)">
+<div class="zine-dispatch" data-title-zh="《苦涩的教训》还有后半句：当商业推理退回“脏先验”，真正卡脖子的是引擎试错税" data-title-en="The Second Half of the Bitter Lesson: Why Commercial Inference Is Returning to Dirty Priors, and Why Engine Forks Break the Economics of Search" data-desc-zh="单晶体管造价企稳与 800:1 算存比把训练与推理拉向相反的经济轨道，促成多元语法查表、跨层索引复用与在线快权重回潮；当编码智能体让局部先验变成可规模化搜索时，无状态引擎征收的“三周拉分支税”成了新瓶颈（系统与架构专栏 · 支持 EN / 中文 一键切换）" data-desc-en="Richard Sutton's Bitter Lesson rests on one physical premise: hardware cost per unit of computation falls exponentially (Systems &amp; Architecture · Bilingual EN / 中文)" data-published="2026-11-05" data-updated="2026-12-08">
   <a class="zine-pill-link" data-i18n-zh="pLLM 项目主页与文档 →" data-i18n-en="pLLM Project &amp; Docs →" href="/pllm/">pLLM 项目主页与文档 →</a>
   <a class="zine-pill-link" data-i18n-zh="全部博客分类索引 →" data-i18n-en="Blog Categories →" href="/blog/">Blog Categories →</a>
 </div>

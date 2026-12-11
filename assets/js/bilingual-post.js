@@ -46,6 +46,7 @@
     var buttons = document.querySelectorAll("[data-lang-target]");
     var heading = document.querySelector(".post-header h1.post-title");
     var postDesc = document.querySelector(".post-header p.post-description");
+    var postMeta = document.querySelector(".post-header p.post-meta");
     var titleSep = document.title.indexOf(" | ");
     var titleSuffix = titleSep !== -1 ? document.title.slice(titleSep) : "";
 
@@ -78,6 +79,64 @@
       }
     }
 
+    function lookupPostI18n(pathname) {
+      if (!postsI18nMap) return null;
+      return postsI18nMap[pathname] || postsI18nMap[pathname.replace(/\/$/, "")] || postsI18nMap[pathname + "/"] || null;
+    }
+
+    function ensurePostsI18n() {
+      if (postsI18nRequested) return;
+      postsI18nRequested = true;
+      fetch("/assets/json/posts-i18n.json")
+        .then(function (r) {
+          return r.ok ? r.json() : null;
+        })
+        .then(function (data) {
+          if (!data) return;
+          postsI18nMap = data;
+          var current = document.documentElement.classList.contains("lang-zh") ? "zh" : "en";
+          applyRelatedLang(current);
+          applyPostMetaLang(current);
+        })
+        .catch(function () {});
+    }
+
+    function applyPostMetaLang(target) {
+      if (!postMeta) return;
+      var pubDate = dispatch ? dispatch.getAttribute("data-published") || "" : "";
+      var updDate = dispatch ? dispatch.getAttribute("data-updated") || "" : "";
+      if (!pubDate) {
+        var entry = lookupPostI18n(normalizePath(window.location.pathname));
+        if (entry) {
+          pubDate = entry.published || "";
+          updDate = entry.updated || "";
+        } else {
+          ensurePostsI18n();
+          return;
+        }
+      }
+      if (!pubDate) return;
+      while (postMeta.firstChild) {
+        postMeta.removeChild(postMeta.firstChild);
+      }
+      var pubSpan = document.createElement("span");
+      pubSpan.className = "zine-meta-date";
+      pubSpan.textContent = target === "zh" ? "发布于 " + pubDate : "Published " + pubDate;
+      postMeta.appendChild(pubSpan);
+      if (updDate && updDate !== pubDate) {
+        var sepSpan = document.createElement("span");
+        sepSpan.className = "zine-meta-sep";
+        sepSpan.setAttribute("aria-hidden", "true");
+        sepSpan.textContent = " · ";
+        postMeta.appendChild(sepSpan);
+
+        var updSpan = document.createElement("span");
+        updSpan.className = "zine-meta-date zine-meta-updated";
+        updSpan.textContent = target === "zh" ? "最后修改于 " + updDate : "Updated " + updDate;
+        postMeta.appendChild(updSpan);
+      }
+    }
+
     function applyRelatedLang(target) {
       if (!relatedBox) return;
       if (relatedHeading) {
@@ -89,26 +148,14 @@
       }
       if (postsI18nMap && relatedLinks.length) {
         relatedLinks.forEach(function (a) {
-          var key = normalizePath(a.getAttribute("href") || "");
-          var entry = postsI18nMap[key] || postsI18nMap[key.replace(/\/$/, "")] || postsI18nMap[key + "/"];
+          var entry = lookupPostI18n(normalizePath(a.getAttribute("href") || ""));
           if (entry && entry[target]) {
             a.textContent = entry[target];
           }
         });
       }
       if (!postsI18nRequested && relatedLinks.length) {
-        postsI18nRequested = true;
-        fetch("/assets/json/posts-i18n.json")
-          .then(function (r) {
-            return r.ok ? r.json() : null;
-          })
-          .then(function (data) {
-            if (!data) return;
-            postsI18nMap = data;
-            var current = document.documentElement.classList.contains("lang-zh") ? "zh" : "en";
-            applyRelatedLang(current);
-          })
-          .catch(function () {});
+        ensurePostsI18n();
       }
     }
 
@@ -173,6 +220,7 @@
       document.documentElement.lang = target === "en" ? "en" : "zh-CN";
       document.documentElement.classList.toggle("lang-zh", target === "zh");
       document.documentElement.classList.toggle("lang-en", target === "en");
+      applyPostMetaLang(target);
       applyRelatedLang(target);
       if (persist) {
         try {

@@ -2,7 +2,8 @@
 layout: post
 title: "在 Droid-Deck 上用 NPU 跑 FSR4，而无需 Root"
 title_en: "Running FSR 4 on the NPU in Droid-Deck Without Root"
-date: 2026-12-08 20:30:00 +0800
+date: 2026-12-08 22:07:54 +0800
+last_modified_at: 2026-12-08 22:07:54 +0800
 description: "拆解借助 Gemini 与 Codex 完成的 Vela #16 与 DroidDeck #3896 两个 PR：不重写超分管线、不 Root、不关 SELinux，如何让未解锁平板上的 Linux 游戏容器把 FSR 4 卸载到高通 Hexagon NPU。（工程随笔 · 支持 EN / 中文 一键切换）"
 description_en: "Unpacking two PRs built heavily with Gemini and Codex (Vela #16 and DroidDeck #3896): how an unrooted, SELinux-enforcing Android tablet lets a Linux game container offload FSR 4 to Qualcomm's Hexagon NPU without rewriting the upscaler stack. (Engineering Note · Bilingual EN / 中文)"
 tags: android npu fsr4 droiddeck vela
@@ -13,7 +14,7 @@ blog_badge_en: "Engineering Note"
 related_posts: true
 ---
 
-<div class="zine-dispatch" data-title-zh="在 Droid-Deck 上用 NPU 跑 FSR4，而无需 Root" data-title-en="Running FSR 4 on the NPU in Droid-Deck Without Root" data-desc-zh="拆解借助 Gemini 与 Codex 完成的 Vela #16 与 DroidDeck #3896 两个 PR：不重写超分管线、不 Root、不关 SELinux，如何让未解锁平板上的 Linux 游戏容器把 FSR 4 卸载到高通 Hexagon NPU。（工程随笔 · 支持 EN / 中文 一键切换）" data-desc-en="Unpacking two PRs built heavily with Gemini and Codex (Vela #16 and DroidDeck #3896): how an unrooted, SELinux-enforcing Android tablet lets a Linux game container offload FSR 4 to Qualcomm's Hexagon NPU without rewriting the upscaler stack. (Engineering Note · Bilingual EN / 中文)">
+<div class="zine-dispatch" data-title-zh="在 Droid-Deck 上用 NPU 跑 FSR4，而无需 Root" data-title-en="Running FSR 4 on the NPU in Droid-Deck Without Root" data-desc-zh="拆解借助 Gemini 与 Codex 完成的 Vela #16 与 DroidDeck #3896 两个 PR：不重写超分管线、不 Root、不关 SELinux，如何让未解锁平板上的 Linux 游戏容器把 FSR 4 卸载到高通 Hexagon NPU。（工程随笔 · 支持 EN / 中文 一键切换）" data-desc-en="Unpacking two PRs built heavily with Gemini and Codex (Vela #16 and DroidDeck #3896): how an unrooted, SELinux-enforcing Android tablet lets a Linux game container offload FSR 4 to Qualcomm's Hexagon NPU without rewriting the upscaler stack. (Engineering Note · Bilingual EN / 中文)" data-published="{{ page.date | date: '%Y-%m-%d' }}" data-updated="{{ page.last_modified_at | default: page.date | date: '%Y-%m-%d' }}">
   <a class="zine-pill-link" data-i18n-zh="Vela PR #16 ↗" data-i18n-en="Vela PR #16 ↗" href="https://github.com/zrprod9-cmyk/vela/pull/16" target="_blank" rel="noopener">Vela PR #16 ↗</a>
   <a class="zine-pill-link" data-i18n-zh="DroidDeck PR #3896 ↗" data-i18n-en="DroidDeck PR #3896 ↗" href="https://github.com/Droid-Deck/DroidDeck/pull/3896" target="_blank" rel="noopener">DroidDeck PR #3896 ↗</a>
   <div class="zine-lang-switch" role="group" aria-label="Language">

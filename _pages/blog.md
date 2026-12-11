@@ -70,11 +70,18 @@ pagination:
       {% assign b_zh = post.blog_badge_zh | default: "随笔" %}
       {% assign b_en = post.blog_badge_en | default: "Essay" %}
       {% assign read_time = post.content | number_of_words | divided_by: 280 | plus: 1 %}
+      {% assign pub_date = post.date | date: "%Y-%m-%d" %}
+      {% assign mod_date = "" %}
+      {% if post.last_modified_at %}{% assign mod_date = post.last_modified_at | date: "%Y-%m-%d" %}{% endif %}
       <li class="zine-blog-item" data-post-cat="essays" data-post-search="{{ title_zh | escape }} {{ title_en | escape }} {{ desc_zh | escape }} {{ desc_en | escape }} {{ post.tags | join: ' ' }}">
         <div class="zine-blog-meta-top">
           <span class="zine-cat-pill" data-cat="essays" data-i18n-zh="随笔与思考" data-i18n-en="Essays">Essays</span>
           <span class="zine-lang-badge" data-i18n-zh="{{ b_zh | escape }}" data-i18n-en="{{ b_en | escape }}">{{ b_en }}</span>
-          <span class="post-meta">{{ read_time }} min &middot; {{ post.date | date: "%Y-%m-%d" }}</span>
+          {% if mod_date != "" and mod_date != pub_date %}
+          <span class="post-meta" data-i18n-zh="{{ read_time }} 分钟 · 发布 {{ pub_date }} · 更新 {{ mod_date }}" data-i18n-en="{{ read_time }} min · Published {{ pub_date }} · Updated {{ mod_date }}">{{ read_time }} min &middot; Published {{ pub_date }} &middot; Updated {{ mod_date }}</span>
+          {% else %}
+          <span class="post-meta" data-i18n-zh="{{ read_time }} 分钟 · 发布 {{ pub_date }}" data-i18n-en="{{ read_time }} min · Published {{ pub_date }}">{{ read_time }} min &middot; Published {{ pub_date }}</span>
+          {% endif %}
         </div>
         <h3><a class="post-title" data-i18n-zh="{{ title_zh | escape }}" data-i18n-en="{{ title_en | escape }}" href="{{ post.url | relative_url }}">{{ post.title }}</a></h3>
         <p data-i18n-zh="{{ desc_zh | escape }}" data-i18n-en="{{ desc_en | escape }}">{{ post.description }}</p>
@@ -97,6 +104,9 @@ pagination:
       {% assign b_zh = post.blog_badge_zh | default: "研究笔记" %}
       {% assign b_en = post.blog_badge_en | default: "Research" %}
       {% assign read_time = post.content | number_of_words | divided_by: 280 | plus: 1 %}
+      {% assign pub_date = post.date | date: "%Y-%m-%d" %}
+      {% assign mod_date = "" %}
+      {% if post.last_modified_at %}{% assign mod_date = post.last_modified_at | date: "%Y-%m-%d" %}{% endif %}
       {% if post.redirect == blank %}{% assign post_href = post.url | relative_url %}{% else %}{% assign post_href = post.redirect | relative_url %}{% endif %}
       <li class="zine-blog-item" data-post-cat="research" data-post-search="{{ title_zh | escape }} {{ title_en | escape }} {{ desc_zh | escape }} {{ desc_en | escape }} {{ post.tags | join: ' ' }}">
         {% if post.thumbnail %}
@@ -106,7 +116,11 @@ pagination:
             <div class="zine-blog-meta-top">
               <span class="zine-cat-pill" data-cat="research" data-i18n-zh="算法与研究" data-i18n-en="Algorithms &amp; Research">Algorithms &amp; Research</span>
               <span class="zine-lang-badge" data-i18n-zh="{{ b_zh | escape }}" data-i18n-en="{{ b_en | escape }}">{{ b_en }}</span>
-              <span class="post-meta">{{ read_time }} min &middot; {{ post.date | date: "%Y-%m-%d" }}</span>
+              {% if mod_date != "" and mod_date != pub_date %}
+              <span class="post-meta" data-i18n-zh="{{ read_time }} 分钟 · 发布 {{ pub_date }} · 更新 {{ mod_date }}" data-i18n-en="{{ read_time }} min · Published {{ pub_date }} · Updated {{ mod_date }}">{{ read_time }} min &middot; Published {{ pub_date }} &middot; Updated {{ mod_date }}</span>
+              {% else %}
+              <span class="post-meta" data-i18n-zh="{{ read_time }} 分钟 · 发布 {{ pub_date }}" data-i18n-en="{{ read_time }} min · Published {{ pub_date }}">{{ read_time }} min &middot; Published {{ pub_date }}</span>
+              {% endif %}
             </div>
             <h3><a class="post-title" data-i18n-zh="{{ title_zh | escape }}" data-i18n-en="{{ title_en | escape }}" href="{{ post_href }}">{{ post.title }}</a></h3>
             <p data-i18n-zh="{{ desc_zh | escape }}" data-i18n-en="{{ desc_en | escape }}">{{ post.description }}</p>
@@ -136,12 +150,19 @@ pagination:
       {% assign b_zh = post.pllm_badge_zh | default: "系统与架构" %}
       {% assign b_en = post.pllm_badge_en | default: "Systems" %}
       {% assign read_time = post.content | number_of_words | divided_by: 360 | plus: 1 %}
+      {% assign pub_date = post.date | date: "%Y-%m-%d" %}
+      {% assign mod_date = "" %}
+      {% if post.last_modified_at %}{% assign mod_date = post.last_modified_at | date: "%Y-%m-%d" %}{% endif %}
       <li class="zine-blog-item" data-post-cat="systems" data-post-search="{{ title_zh | escape }} {{ title_en | escape }} {{ desc_zh | escape }} {{ desc_en | escape }} {{ post.tags | join: ' ' }} {{ post.pllm_code }} pLLM">
         <div class="zine-blog-meta-top">
           <span class="zine-cat-pill" data-cat="systems" data-i18n-zh="系统与架构" data-i18n-en="Systems &amp; Architecture">Systems &amp; Architecture</span>
           {% if post.blog_series_en %}<span class="zine-series-number">{{ post.blog_series_en }} {{ post.pllm_code }}</span>{% endif %}
           <span class="zine-lang-badge" data-i18n-zh="{{ b_zh | escape }}" data-i18n-en="{{ b_en | escape }}">{{ b_en }}</span>
-          <span class="post-meta">{{ read_time }} min &middot; {{ post.date | date: "%Y-%m-%d" }}</span>
+          {% if mod_date != "" and mod_date != pub_date %}
+          <span class="post-meta" data-i18n-zh="{{ read_time }} 分钟 · 发布 {{ pub_date }} · 更新 {{ mod_date }}" data-i18n-en="{{ read_time }} min · Published {{ pub_date }} · Updated {{ mod_date }}">{{ read_time }} min &middot; Published {{ pub_date }} &middot; Updated {{ mod_date }}</span>
+          {% else %}
+          <span class="post-meta" data-i18n-zh="{{ read_time }} 分钟 · 发布 {{ pub_date }}" data-i18n-en="{{ read_time }} min · Published {{ pub_date }}">{{ read_time }} min &middot; Published {{ pub_date }}</span>
+          {% endif %}
         </div>
         <h3><a class="post-title" data-i18n-zh="{{ title_zh | escape }}" data-i18n-en="{{ title_en | escape }}" href="{{ post.url | relative_url }}">{{ post.title }}</a></h3>
         <p data-i18n-zh="{{ desc_zh | escape }}" data-i18n-en="{{ desc_en | escape }}">{{ post.description }}</p>
@@ -164,12 +185,19 @@ pagination:
       {% assign b_zh = post.pllm_badge_zh | default: "排障笔记" %}
       {% assign b_en = post.pllm_badge_en | default: "Debugging" %}
       {% assign read_time = post.content | number_of_words | divided_by: 360 | plus: 1 %}
+      {% assign pub_date = post.date | date: "%Y-%m-%d" %}
+      {% assign mod_date = "" %}
+      {% if post.last_modified_at %}{% assign mod_date = post.last_modified_at | date: "%Y-%m-%d" %}{% endif %}
       <li class="zine-blog-item" data-post-cat="engineering-notes" data-post-search="{{ title_zh | escape }} {{ title_en | escape }} {{ desc_zh | escape }} {{ desc_en | escape }} {{ post.tags | join: ' ' }} {{ post.pllm_code }} pLLM">
         <div class="zine-blog-meta-top">
           <span class="zine-cat-pill" data-cat="engineering-notes" data-i18n-zh="工程与排障笔记" data-i18n-en="Engineering &amp; Debugging">Engineering &amp; Debugging</span>
           {% if post.blog_series_en %}<span class="zine-series-number">{{ post.blog_series_en }} {{ post.pllm_code }}</span>{% endif %}
           <span class="zine-lang-badge" data-i18n-zh="{{ b_zh | escape }}" data-i18n-en="{{ b_en | escape }}">{{ b_en }}</span>
-          <span class="post-meta">{{ read_time }} min &middot; {{ post.date | date: "%Y-%m-%d" }}</span>
+          {% if mod_date != "" and mod_date != pub_date %}
+          <span class="post-meta" data-i18n-zh="{{ read_time }} 分钟 · 发布 {{ pub_date }} · 更新 {{ mod_date }}" data-i18n-en="{{ read_time }} min · Published {{ pub_date }} · Updated {{ mod_date }}">{{ read_time }} min &middot; Published {{ pub_date }} &middot; Updated {{ mod_date }}</span>
+          {% else %}
+          <span class="post-meta" data-i18n-zh="{{ read_time }} 分钟 · 发布 {{ pub_date }}" data-i18n-en="{{ read_time }} min · Published {{ pub_date }}">{{ read_time }} min &middot; Published {{ pub_date }}</span>
+          {% endif %}
         </div>
         <h3><a class="post-title" data-i18n-zh="{{ title_zh | escape }}" data-i18n-en="{{ title_en | escape }}" href="{{ post.url | relative_url }}">{{ post.title }}</a></h3>
         <p data-i18n-zh="{{ desc_zh | escape }}" data-i18n-en="{{ desc_en | escape }}">{{ post.description }}</p>
@@ -191,6 +219,9 @@ pagination:
     {% assign b_zh = post.pllm_badge_zh | default: post.blog_badge_zh | default: "文章" %}
     {% assign b_en = post.pllm_badge_en | default: post.blog_badge_en | default: "Post" %}
     {% assign read_time = post.content | number_of_words | divided_by: 320 | plus: 1 %}
+    {% assign pub_date = post.date | date: "%Y-%m-%d" %}
+    {% assign mod_date = "" %}
+    {% if post.last_modified_at %}{% assign mod_date = post.last_modified_at | date: "%Y-%m-%d" %}{% endif %}
     {% if post.redirect == blank %}{% assign post_href = post.url | relative_url %}{% else %}{% assign post_href = post.redirect | relative_url %}{% endif %}
     {% case cat_id %}
       {% when "essays" %}{% assign c_zh = "随笔与思考" %}{% assign c_en = "Essays" %}
@@ -204,7 +235,11 @@ pagination:
         <span class="zine-cat-pill" data-cat="{{ cat_id }}" data-i18n-zh="{{ c_zh }}" data-i18n-en="{{ c_en }}">{{ c_en }}</span>
         {% if post.blog_series_en %}<span class="zine-series-number">{{ post.blog_series_en }} {{ post.pllm_code }}</span>{% endif %}
         <span class="zine-lang-badge" data-i18n-zh="{{ b_zh | escape }}" data-i18n-en="{{ b_en | escape }}">{{ b_en }}</span>
-        <span class="post-meta">{{ read_time }} min &middot; {{ post.date | date: "%Y-%m-%d" }}</span>
+        {% if mod_date != "" and mod_date != pub_date %}
+        <span class="post-meta" data-i18n-zh="{{ read_time }} 分钟 · 发布 {{ pub_date }} · 更新 {{ mod_date }}" data-i18n-en="{{ read_time }} min · Published {{ pub_date }} · Updated {{ mod_date }}">{{ read_time }} min &middot; Published {{ pub_date }} &middot; Updated {{ mod_date }}</span>
+        {% else %}
+        <span class="post-meta" data-i18n-zh="{{ read_time }} 分钟 · 发布 {{ pub_date }}" data-i18n-en="{{ read_time }} min · Published {{ pub_date }}">{{ read_time }} min &middot; Published {{ pub_date }}</span>
+        {% endif %}
       </div>
       <h3><a class="post-title" data-i18n-zh="{{ title_zh | escape }}" data-i18n-en="{{ title_en | escape }}" href="{{ post_href }}">{{ post.title }}</a></h3>
       <p data-i18n-zh="{{ desc_zh | escape }}" data-i18n-en="{{ desc_en | escape }}">{{ post.description }}</p>

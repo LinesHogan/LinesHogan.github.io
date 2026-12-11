@@ -3,6 +3,7 @@ layout: post
 title: "天哪，显存里根本没有矩阵！——拆开余弦对称性，用 10 行一维 PyTorch 消掉 256 MiB 中间张量"
 title_en: "Oh My God, There's No Matrix in the VRAM! Unpacking Cosine Symmetry to Eliminate a 256 MiB Tensor in 10 Lines of 1D PyTorch"
 date: 2026-12-04 23:16:00 +0800
+last_modified_at: 2026-12-08 17:26:00 +0800
 description: "定义式广播 (H, N) 余弦矩阵不仅多占数百 MiB 临时显存，还会把 FP32 尾数耗在记录整圈数上；顺着 j + 0.5 拆解 2N 镜像对称、和角公式相移与半整数折返，用 10 行一维 rfft 消掉二维矩阵后显存压缩 565×，精度反而提升 2,000×–6,490×（系统与架构专栏 · 支持 EN / 中文 一键切换）"
 description_en: "Many vision-language models decode compressed video bitstreams into RGB frames before slicing them back into patches, even though deterministic decompression introduces zero new information (Systems & Architecture · Bilingual EN / 中文)"
 tags: pllm vllm inference-systems
@@ -19,7 +20,7 @@ pllm_badge_en: "Deep Dive · FFT & Precision"
 related_posts: true
 ---
 
-<div class="zine-dispatch" data-title-zh="天哪，显存里根本没有矩阵！——拆开余弦对称性，用 10 行一维 PyTorch 消掉 256 MiB 中间张量" data-title-en="Oh My God, There's No Matrix in the VRAM! Unpacking Cosine Symmetry to Eliminate a 256 MiB Tensor in 10 Lines of 1D PyTorch" data-desc-zh="定义式广播 (H, N) 余弦矩阵不仅多占数百 MiB 临时显存，还会把 FP32 尾数耗在记录整圈数上；顺着 j + 0.5 拆解 2N 镜像对称、和角公式相移与半整数折返，用 10 行一维 rfft 消掉二维矩阵后显存压缩 565×，精度反而提升 2,000×–6,490×（系统与架构专栏 · 支持 EN / 中文 一键切换）" data-desc-en="Many vision-language models decode compressed video bitstreams into RGB frames before slicing them back into patches, even though deterministic decompression introduces zero new information (Systems &amp; Architecture · Bilingual EN / 中文)">
+<div class="zine-dispatch" data-title-zh="天哪，显存里根本没有矩阵！——拆开余弦对称性，用 10 行一维 PyTorch 消掉 256 MiB 中间张量" data-title-en="Oh My God, There's No Matrix in the VRAM! Unpacking Cosine Symmetry to Eliminate a 256 MiB Tensor in 10 Lines of 1D PyTorch" data-desc-zh="定义式广播 (H, N) 余弦矩阵不仅多占数百 MiB 临时显存，还会把 FP32 尾数耗在记录整圈数上；顺着 j + 0.5 拆解 2N 镜像对称、和角公式相移与半整数折返，用 10 行一维 rfft 消掉二维矩阵后显存压缩 565×，精度反而提升 2,000×–6,490×（系统与架构专栏 · 支持 EN / 中文 一键切换）" data-desc-en="Many vision-language models decode compressed video bitstreams into RGB frames before slicing them back into patches, even though deterministic decompression introduces zero new information (Systems &amp; Architecture · Bilingual EN / 中文)" data-published="2026-12-04" data-updated="2026-12-08">
   <a class="zine-pill-link" data-i18n-zh="pLLM 项目主页与文档 →" data-i18n-en="pLLM Project &amp; Docs →" href="/pllm/">pLLM 项目主页与文档 →</a>
   <a class="zine-pill-link" data-i18n-zh="全部博客分类索引 →" data-i18n-en="Blog Categories →" href="/blog/">Blog Categories →</a>
 </div>

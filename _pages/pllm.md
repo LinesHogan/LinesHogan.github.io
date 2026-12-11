@@ -596,15 +596,19 @@ pllm skill --install claude   # or: codex | cursor
       {% assign title_en = post.title_en | default: post.title %}
       {% assign desc_zh = post.description_zh | default: post.description %}
       {% assign desc_en = post.description_en | default: post.description %}
-      {% assign badge_zh = post.pllm_badge_zh | default: "架构设计" %}
-      {% assign badge_en = post.pllm_badge_en | default: "Architecture" %}
-      {% assign code_lbl = post.pllm_code | default: "#01" %}
       {% assign read_time = post.content | number_of_words | divided_by: 360 | plus: 1 %}
+      {% assign pub_date = post.date | date: "%Y-%m-%d" %}
+      {% assign mod_date = "" %}
+      {% if post.last_modified_at %}{% assign mod_date = post.last_modified_at | date: "%Y-%m-%d" %}{% endif %}
       <a class="pllm-blog-card" href="{{ post.url | relative_url }}">
         <div class="zine-series-meta">
           <span class="zine-series-number">{{ code_lbl }}</span>
           <span class="zine-lang-badge" data-i18n-zh="{{ badge_zh | escape }}" data-i18n-en="{{ badge_en | escape }}">{{ badge_en }}</span>
-          <span class="post-meta">{{ read_time }} min</span>
+          {% if mod_date != "" and mod_date != pub_date %}
+          <span class="post-meta" data-i18n-zh="{{ read_time }} 分钟 · 发布 {{ pub_date }} · 更新 {{ mod_date }}" data-i18n-en="{{ read_time }} min · Published {{ pub_date }} · Updated {{ mod_date }}">{{ read_time }} min &middot; Published {{ pub_date }} &middot; Updated {{ mod_date }}</span>
+          {% else %}
+          <span class="post-meta" data-i18n-zh="{{ read_time }} 分钟 · 发布 {{ pub_date }}" data-i18n-en="{{ read_time }} min · Published {{ pub_date }}">{{ read_time }} min &middot; Published {{ pub_date }}</span>
+          {% endif %}
         </div>
         <div class="pllm-blog-card-title" data-i18n-zh="{{ title_zh | escape }}" data-i18n-en="{{ title_en | escape }}">{{ title_en }}</div>
         <p class="pllm-blog-card-desc" data-i18n-zh="{{ desc_zh | escape }}" data-i18n-en="{{ desc_en | escape }}">{{ desc_en }}</p>
@@ -625,11 +629,18 @@ pllm skill --install claude   # or: codex | cursor
       {% assign badge_en = post.pllm_badge_en | default: "Deep Dive" %}
       {% assign code_lbl = post.pllm_code | default: "#03" %}
       {% assign read_time = post.content | number_of_words | divided_by: 360 | plus: 1 %}
+      {% assign pub_date = post.date | date: "%Y-%m-%d" %}
+      {% assign mod_date = "" %}
+      {% if post.last_modified_at %}{% assign mod_date = post.last_modified_at | date: "%Y-%m-%d" %}{% endif %}
       <a class="pllm-blog-card" href="{{ post.url | relative_url }}">
         <div class="zine-series-meta">
           <span class="zine-series-number">{{ code_lbl }}</span>
           <span class="zine-lang-badge" data-i18n-zh="{{ badge_zh | escape }}" data-i18n-en="{{ badge_en | escape }}">{{ badge_en }}</span>
-          <span class="post-meta">{{ read_time }} min</span>
+          {% if mod_date != "" and mod_date != pub_date %}
+          <span class="post-meta" data-i18n-zh="{{ read_time }} 分钟 · 发布 {{ pub_date }} · 更新 {{ mod_date }}" data-i18n-en="{{ read_time }} min · Published {{ pub_date }} · Updated {{ mod_date }}">{{ read_time }} min &middot; Published {{ pub_date }} &middot; Updated {{ mod_date }}</span>
+          {% else %}
+          <span class="post-meta" data-i18n-zh="{{ read_time }} 分钟 · 发布 {{ pub_date }}" data-i18n-en="{{ read_time }} min · Published {{ pub_date }}">{{ read_time }} min &middot; Published {{ pub_date }}</span>
+          {% endif %}
         </div>
         <div class="pllm-blog-card-title" data-i18n-zh="{{ title_zh | escape }}" data-i18n-en="{{ title_en | escape }}">{{ title_en }}</div>
         <p class="pllm-blog-card-desc" data-i18n-zh="{{ desc_zh | escape }}" data-i18n-en="{{ desc_en | escape }}">{{ desc_en }}</p>
@@ -650,11 +661,18 @@ pllm skill --install claude   # or: codex | cursor
       {% assign badge_en = post.pllm_badge_en | default: "Debugging" %}
       {% assign code_lbl = post.pllm_code | default: "N01" %}
       {% assign read_time = post.content | number_of_words | divided_by: 360 | plus: 1 %}
+      {% assign pub_date = post.date | date: "%Y-%m-%d" %}
+      {% assign mod_date = "" %}
+      {% if post.last_modified_at %}{% assign mod_date = post.last_modified_at | date: "%Y-%m-%d" %}{% endif %}
       <a class="pllm-blog-card" href="{{ post.url | relative_url }}">
         <div class="zine-series-meta">
           <span class="zine-series-number">{{ code_lbl }}</span>
           <span class="zine-lang-badge" data-i18n-zh="{{ badge_zh | escape }}" data-i18n-en="{{ badge_en | escape }}">{{ badge_en }}</span>
-          <span class="post-meta">{{ read_time }} min</span>
+          {% if mod_date != "" and mod_date != pub_date %}
+          <span class="post-meta" data-i18n-zh="{{ read_time }} 分钟 · 发布 {{ pub_date }} · 更新 {{ mod_date }}" data-i18n-en="{{ read_time }} min · Published {{ pub_date }} · Updated {{ mod_date }}">{{ read_time }} min &middot; Published {{ pub_date }} &middot; Updated {{ mod_date }}</span>
+          {% else %}
+          <span class="post-meta" data-i18n-zh="{{ read_time }} 分钟 · 发布 {{ pub_date }}" data-i18n-en="{{ read_time }} min · Published {{ pub_date }}">{{ read_time }} min &middot; Published {{ pub_date }}</span>
+          {% endif %}
         </div>
         <div class="pllm-blog-card-title" data-i18n-zh="{{ title_zh | escape }}" data-i18n-en="{{ title_en | escape }}">{{ title_en }}</div>
         <p class="pllm-blog-card-desc" data-i18n-zh="{{ desc_zh | escape }}" data-i18n-en="{{ desc_en | escape }}">{{ desc_en }}</p>

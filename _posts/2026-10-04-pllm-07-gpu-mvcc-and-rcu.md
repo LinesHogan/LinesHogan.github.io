@@ -2,7 +2,8 @@
 layout: post
 title: "在 GPU 显存中实现无锁 MVCC 与异步 RCU：固定基址字段池、写时重定向与事件宽限期回收"
 title_en: "Lock-Free MVCC and Asynchronous RCU in GPU Memory: Fixed-Base Field Pools, Redirect-on-Write, and Event Grace-Period Reclamation"
-date: 2026-12-02 16:23:00 +0800
+date: 2026-10-04 12:23:00 +0800
+last_modified_at: 2026-12-08 22:05:09 +0800
 description: "拆解显存多版本状态层的核心机制：融合写时重定向省掉 AdamW 预拷贝并削减 30% 动量显存、用无锁代次表消除 ABA 悬空槽、靠 ready/reuse 两级非阻塞 wait_event 与 abort() 栅栏实现零冗余页回收、跨进程 CUDA IPC 远端凭证隔离、以及集合交集划定 KV 抢占回滚边界（系统与架构专栏 · 支持 EN / 中文 一键切换）"
 description_en: "Companion post #11 distilled stateful inference workloads into PTTS's three abstract primitives; turning that abstraction into a production GPU runtime is a concurrency engineering problem (Systems & Architecture · Bilingual EN / 中文)"
 tags: pllm vllm inference-systems
@@ -19,7 +20,7 @@ pllm_badge_en: "Deep Dive · GPU MVCC & RCU"
 related_posts: true
 ---
 
-<div class="zine-dispatch" data-title-zh="在 GPU 显存中实现无锁 MVCC 与异步 RCU：固定基址字段池、写时重定向与事件宽限期回收" data-title-en="Lock-Free MVCC and Asynchronous RCU in GPU Memory: Fixed-Base Field Pools, Redirect-on-Write, and Event Grace-Period Reclamation" data-desc-zh="拆解显存多版本状态层的核心机制：融合写时重定向省掉 AdamW 预拷贝并削减 30% 动量显存、用无锁代次表消除 ABA 悬空槽、靠 ready/reuse 两级非阻塞 wait_event 与 abort() 栅栏实现零冗余页回收、跨进程 CUDA IPC 远端凭证隔离、以及集合交集划定 KV 抢占回滚边界（系统与架构专栏 · 支持 EN / 中文 一键切换）" data-desc-en="Companion post #11 distilled stateful inference workloads into PTTS's three abstract primitives; turning that abstraction into a production GPU runtime is a concurrency engineering problem (Systems &amp; Architecture · Bilingual EN / 中文)">
+<div class="zine-dispatch" data-title-zh="在 GPU 显存中实现无锁 MVCC 与异步 RCU：固定基址字段池、写时重定向与事件宽限期回收" data-title-en="Lock-Free MVCC and Asynchronous RCU in GPU Memory: Fixed-Base Field Pools, Redirect-on-Write, and Event Grace-Period Reclamation" data-desc-zh="拆解显存多版本状态层的核心机制：融合写时重定向省掉 AdamW 预拷贝并削减 30% 动量显存、用无锁代次表消除 ABA 悬空槽、靠 ready/reuse 两级非阻塞 wait_event 与 abort() 栅栏实现零冗余页回收、跨进程 CUDA IPC 远端凭证隔离、以及集合交集划定 KV 抢占回滚边界（系统与架构专栏 · 支持 EN / 中文 一键切换）" data-desc-en="Companion post #11 distilled stateful inference workloads into PTTS's three abstract primitives; turning that abstraction into a production GPU runtime is a concurrency engineering problem (Systems &amp; Architecture · Bilingual EN / 中文)" data-published="2026-10-04" data-updated="2026-12-08">
   <a class="zine-pill-link" data-i18n-zh="pLLM 项目主页与文档 →" data-i18n-en="pLLM Project &amp; Docs →" href="/pllm/">pLLM 项目主页与文档 →</a>
   <a class="zine-pill-link" data-i18n-zh="全部博客分类索引 →" data-i18n-en="Blog Categories →" href="/blog/">Blog Categories →</a>
 </div>

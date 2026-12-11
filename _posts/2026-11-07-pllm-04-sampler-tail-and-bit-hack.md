@@ -2,7 +2,8 @@
 layout: post
 title: "解码尾声的带宽账，与 5 行 IEEE 754 保序位变换"
 title_en: "Bandwidth Accounting at the Decode Tail—and a 5-Line IEEE 754 Order-Preserving Bit Trick"
-date: 2026-12-02 16:26:00 +0800
+date: 2026-11-07 12:26:00 +0800
+last_modified_at: 2026-12-08 22:05:09 +0800
 description: "从 top-p 过滤后平均仅剩 4.83 个幸存词出发降维词表计算；对照 IEEE 754 位模式推导单条 uint64 整数比较实现“浮点降序 + 同分下标升序”，并提炼“锁种子逐词对账”与“盯 batch 最大耗时行”两把排障尺子（系统与架构专栏 · 支持 EN / 中文 一键切换）"
 description_en: "Autoregressive decoding ends in an HBM-bandwidth bottleneck over the vocabulary projection (Systems & Architecture · Bilingual EN / 中文)"
 tags: pllm vllm inference-systems
@@ -19,7 +20,7 @@ pllm_badge_en: "Deep Dive · Bit Tricks & Tail Bandwidth"
 related_posts: true
 ---
 
-<div class="zine-dispatch" data-title-zh="解码尾声的带宽账，与 5 行 IEEE 754 保序位变换" data-title-en="Bandwidth Accounting at the Decode Tail—and a 5-Line IEEE 754 Order-Preserving Bit Trick" data-desc-zh="从 top-p 过滤后平均仅剩 4.83 个幸存词出发降维词表计算；对照 IEEE 754 位模式推导单条 uint64 整数比较实现“浮点降序 + 同分下标升序”，并提炼“锁种子逐词对账”与“盯 batch 最大耗时行”两把排障尺子（系统与架构专栏 · 支持 EN / 中文 一键切换）" data-desc-en="Autoregressive decoding ends in an HBM-bandwidth bottleneck over the vocabulary projection (Systems &amp; Architecture · Bilingual EN / 中文)">
+<div class="zine-dispatch" data-title-zh="解码尾声的带宽账，与 5 行 IEEE 754 保序位变换" data-title-en="Bandwidth Accounting at the Decode Tail—and a 5-Line IEEE 754 Order-Preserving Bit Trick" data-desc-zh="从 top-p 过滤后平均仅剩 4.83 个幸存词出发降维词表计算；对照 IEEE 754 位模式推导单条 uint64 整数比较实现“浮点降序 + 同分下标升序”，并提炼“锁种子逐词对账”与“盯 batch 最大耗时行”两把排障尺子（系统与架构专栏 · 支持 EN / 中文 一键切换）" data-desc-en="Autoregressive decoding ends in an HBM-bandwidth bottleneck over the vocabulary projection (Systems &amp; Architecture · Bilingual EN / 中文)" data-published="2026-11-07" data-updated="2026-12-08">
   <a class="zine-pill-link" data-i18n-zh="pLLM 项目主页与文档 →" data-i18n-en="pLLM Project &amp; Docs →" href="/pllm/">pLLM 项目主页与文档 →</a>
   <a class="zine-pill-link" data-i18n-zh="全部博客分类索引 →" data-i18n-en="Blog Categories →" href="/blog/">Blog Categories →</a>
 </div>

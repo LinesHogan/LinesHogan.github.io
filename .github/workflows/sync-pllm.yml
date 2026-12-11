@@ -17,13 +17,15 @@ jobs:
     steps:
       - name: Checkout LinesHogan.github.io
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Checkout LinesHogan/pLLM
         uses: actions/checkout@v4
         with:
           repository: LinesHogan/pLLM
           path: _pllm_upstream
-          fetch-depth: 50
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v4

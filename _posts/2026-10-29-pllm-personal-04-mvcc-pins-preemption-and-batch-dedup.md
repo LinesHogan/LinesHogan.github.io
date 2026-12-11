@@ -2,7 +2,8 @@
 layout: post
 title: "连续批处理下的状态生命周期排障：准入快照时机、抢占重算边界与导出维度对齐"
 title_en: "Debugging State Lifecycles Under Continuous Batching: Admission Pins, Preemption Boundaries, and Export Dimensions"
-date: 2026-12-02 16:46:00 +0800
+date: 2026-10-29 12:46:00 +0800
+last_modified_at: 2026-12-08 22:05:09 +0800
 description: "围绕有状态 continuous batching 引擎单步四阶段流水线，还原单步测试全绿、并发调度下才暴露的四个边界排障故事：进场快照早于随批导入锁住旧版本、在线换层后 KV 抢占重算篡改历史上下文、融合 AdamW 扁平页继承首字段 int64 把 0.5 截断为零，以及预填充多词展开与按请求去重混用引发形状崩溃（工程与排障笔记 · 支持 EN / 中文 一键切换）"
 description_en: "Maps one step inside a stateful continuous batching engine across four stages, then walks through four cross-step debugging stories: early admission snapshots, KV preemption recomputing old tokens with new weights, int64-led AdamW pages truncating floats to 0, and ragged prefill export crashes. (Engineering & Debugging Notes · Bilingual EN / 中文)"
 tags: pllm pytorch triton debugging
@@ -19,7 +20,7 @@ pllm_badge_en: "MVCC & Continuous Batching"
 related_posts: true
 ---
 
-<div class="zine-dispatch" data-title-zh="连续批处理下的状态生命周期排障：准入快照时机、抢占重算边界与导出维度对齐" data-title-en="Debugging State Lifecycles Under Continuous Batching: Admission Pins, Preemption Boundaries, and Export Dimensions" data-desc-zh="围绕有状态 continuous batching 引擎单步四阶段流水线，还原单步测试全绿、并发调度下才暴露的四个边界排障故事：进场快照早于随批导入锁住旧版本、在线换层后 KV 抢占重算篡改历史上下文、融合 AdamW 扁平页继承首字段 int64 把 0.5 截断为零，以及预填充多词展开与按请求去重混用引发形状崩溃（工程与排障笔记 · 支持 EN / 中文 一键切换）" data-desc-en="Maps one step inside a stateful continuous batching engine across four stages, then walks through four cross-step debugging stories: early admission snapshots, KV preemption recomputing old tokens with new weights, int64-led AdamW pages truncating floats to 0, and ragged prefill export crashes. (Engineering &amp; Debugging Notes · Bilingual EN / 中文)">
+<div class="zine-dispatch" data-title-zh="连续批处理下的状态生命周期排障：准入快照时机、抢占重算边界与导出维度对齐" data-title-en="Debugging State Lifecycles Under Continuous Batching: Admission Pins, Preemption Boundaries, and Export Dimensions" data-desc-zh="围绕有状态 continuous batching 引擎单步四阶段流水线，还原单步测试全绿、并发调度下才暴露的四个边界排障故事：进场快照早于随批导入锁住旧版本、在线换层后 KV 抢占重算篡改历史上下文、融合 AdamW 扁平页继承首字段 int64 把 0.5 截断为零，以及预填充多词展开与按请求去重混用引发形状崩溃（工程与排障笔记 · 支持 EN / 中文 一键切换）" data-desc-en="Maps one step inside a stateful continuous batching engine across four stages, then walks through four cross-step debugging stories: early admission snapshots, KV preemption recomputing old tokens with new weights, int64-led AdamW pages truncating floats to 0, and ragged prefill export crashes. (Engineering &amp; Debugging Notes · Bilingual EN / 中文)" data-published="2026-10-29" data-updated="2026-12-08">
   <a class="zine-pill-link" data-i18n-zh="pLLM 项目主页与文档 →" data-i18n-en="pLLM Project &amp; Docs →" href="/pllm/">pLLM 项目主页与文档 →</a>
   <a class="zine-pill-link" data-i18n-zh="全部博客分类索引 →" data-i18n-en="Blog Categories →" href="/blog/">Blog Categories →</a>
 </div>

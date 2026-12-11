@@ -3,7 +3,7 @@
 
 Usage:
   python3 bin/sync_pllm.py --pllm-dir /path/to/pLLM
-  python3 bin/sync_pllm.py   # shallow-clones https://github.com/LinesHogan/pLLM.git automatically
+  python3 bin/sync_pllm.py   # clones https://github.com/LinesHogan/pLLM.git with full history for accurate commit dates
 """
 
 import argparse
@@ -14,6 +14,7 @@ import pathlib
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from typing import Dict, List, Optional, Tuple
 
@@ -40,6 +41,61 @@ def run_git(cwd: pathlib.Path, args: List[str]) -> str:
         check=False,
     )
     return res.stdout.strip() if res.returncode == 0 else ""
+
+
+def get_post_git_timestamps(pllm_dir: pathlib.Path, paths: List[pathlib.Path]) -> Tuple[int, int]:
+    """Return (published_ts, updated_ts) across all git commits touching the source files."""
+    seen: set = set()
+    timestamps: List[int] = []
+    mtimes: List[int] = []
+    for path in paths:
+        if not path.exists():
+            continue
+        rel = path.relative_to(pllm_dir).as_posix()
+        if rel in seen:
+            continue
+        seen.add(rel)
+        mtimes.append(int(path.stat().st_mtime))
+        out = run_git(pllm_dir, ["log", "--follow", "--format=%at", "--", rel])
+        for line in out.splitlines():
+            s = line.strip()
+            if s.isdigit():
+                timestamps.append(int(s))
+    if timestamps:
+        return min(timestamps), max(timestamps)
+    fallback = max(mtimes) if mtimes else int(datetime.datetime.now(tz=CST).timestamp())
+    return fallback, fallback
+
+
+def load_published_date_overrides(site_dir: pathlib.Path) -> Dict[str, datetime.datetime]:
+    """Load optional manual initial published dates from `_data/post_published_dates.yml`."""
+    override_path = site_dir / "_data" / "post_published_dates.yml"
+    overrides: Dict[str, datetime.datetime] = {}
+    if not override_path.is_file():
+        return overrides
+    for raw_line in override_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or ":" not in line:
+            continue
+        key, rest = line.split(":", 1)
+        key = key.strip()
+        val_part = rest.strip()
+        if val_part.startswith('"'):
+            end_q = val_part.find('"', 1)
+            raw_val = val_part[1:end_q] if end_q != -1 else val_part.strip('"')
+        elif val_part.startswith("'"):
+            end_q = val_part.find("'", 1)
+            raw_val = val_part[1:end_q] if end_q != -1 else val_part.strip("'")
+        else:
+            raw_val = val_part.split("#", 1)[0].strip()
+        if not key or not raw_val:
+            continue
+        if re.match(r"^\d{4}-\d{2}-\d{2}$", raw_val):
+            dt = datetime.datetime.strptime(raw_val, "%Y-%m-%d").replace(hour=12, minute=0, second=0, tzinfo=CST)
+        else:
+            dt = datetime.datetime.strptime(raw_val, "%Y-%m-%d %H:%M:%S %z").astimezone(CST)
+        overrides[key] = dt
+    return overrides
 
 
 def strip_frontmatter(text: str) -> Tuple[Dict[str, str], str]:
@@ -697,27 +753,40 @@ def sync_blogs(
         ef = p_en_files.get(s) or p_zh_files[s]
         all_entries.append((s, zf, ef, True))
 
-    raw_ts_by_stem: Dict[str, int] = {}
-    for stem, zf, _, _ in all_entries:
-        rel_check = zf.relative_to(pllm_dir).as_posix()
-        ts_str = run_git(pllm_dir, ["log", "--diff-filter=A", "--follow", "--format=%at", "-1", "--", rel_check])
-        raw_ts_by_stem[stem] = (
-            int(ts_str) if ts_str.isdigit() else int(zf.stat().st_mtime)
-        )
+    pub_ts_by_stem: Dict[str, int] = {}
+    mod_ts_by_stem: Dict[str, int] = {}
+    for stem, zf, ef, _ in all_entries:
+        pub_ts, mod_ts = get_post_git_timestamps(pllm_dir, [zf, ef])
+        pub_ts_by_stem[stem] = pub_ts
+        mod_ts_by_stem[stem] = mod_ts
 
+    pub_overrides = load_published_date_overrides(site_dir)
     blog_url_by_stem: Dict[str, str] = {}
     dt_by_stem: Dict[str, datetime.datetime] = {}
+    mod_dt_by_stem: Dict[str, datetime.datetime] = {}
     main_count = len(main_stems)
     personal_count = len(personal_stems)
 
     for idx, (stem, _, _, is_personal) in enumerate(all_entries, start=1):
-        base_dt = datetime.datetime.fromtimestamp(raw_ts_by_stem[stem], tz=CST)
         raw_num_target = stem[len("personal-") :] if is_personal else stem
         m_num = re.match(r"^(\d+)-", raw_num_target)
         local_num = int(m_num.group(1)) if m_num else idx
         minute_offset = max(1, 30 - local_num) if not is_personal else max(1, 50 - local_num)
-        post_dt = base_dt.replace(hour=base_dt.hour, minute=min(59, minute_offset), second=0, microsecond=0)
+        slug = "pllm-" + stem
+        if slug in pub_overrides:
+            override_dt = pub_overrides[slug]
+            if (override_dt.hour, override_dt.minute, override_dt.second) == (12, 0, 0):
+                post_dt = override_dt.replace(minute=min(59, minute_offset))
+            else:
+                post_dt = override_dt
+        else:
+            base_dt = datetime.datetime.fromtimestamp(pub_ts_by_stem[stem], tz=CST)
+            post_dt = base_dt.replace(hour=base_dt.hour, minute=min(59, minute_offset), second=0, microsecond=0)
+        mod_dt = datetime.datetime.fromtimestamp(mod_ts_by_stem[stem], tz=CST)
+        if mod_dt < post_dt:
+            mod_dt = post_dt
         dt_by_stem[stem] = post_dt
+        mod_dt_by_stem[stem] = mod_dt
         blog_url_by_stem[stem] = "/blog/{}/pllm-{}/".format(post_dt.strftime("%Y"), stem)
 
     posts_dir = site_dir / "_posts"
@@ -787,7 +856,10 @@ def sync_blogs(
             )
 
         post_dt = dt_by_stem[stem]
-        filename = "{}-pllm-{}.md".format(post_dt.strftime("%Y-%m-%d"), stem)
+        mod_dt = mod_dt_by_stem[stem]
+        pub_date_str = post_dt.strftime("%Y-%m-%d")
+        mod_date_str = mod_dt.strftime("%Y-%m-%d")
+        filename = "{}-pllm-{}.md".format(pub_date_str, stem)
         expected_filenames.add(filename)
 
         content_lines = [
@@ -796,6 +868,7 @@ def sync_blogs(
             "title: {}".format(yaml_quote(title_zh)),
             "title_en: {}".format(yaml_quote(title_en)),
             "date: {}".format(post_dt.strftime("%Y-%m-%d %H:%M:%S +0800")),
+            "last_modified_at: {}".format(mod_dt.strftime("%Y-%m-%d %H:%M:%S +0800")),
             "description: {}".format(yaml_quote(desc_zh)),
             "description_en: {}".format(yaml_quote(desc_en)),
             "tags: {}".format(post_tags),
@@ -812,11 +885,13 @@ def sync_blogs(
             "related_posts: true",
             "---",
             "",
-            '<div class="zine-dispatch" data-title-zh="{}" data-title-en="{}" data-desc-zh="{}" data-desc-en="{}">'.format(
+            '<div class="zine-dispatch" data-title-zh="{}" data-title-en="{}" data-desc-zh="{}" data-desc-en="{}" data-published="{}" data-updated="{}">'.format(
                 html_attr_escape(title_zh),
                 html_attr_escape(title_en),
                 html_attr_escape(desc_zh),
                 html_attr_escape(desc_en),
+                pub_date_str,
+                mod_date_str,
             ),
             '  <a class="zine-pill-link" data-i18n-zh="pLLM 项目主页与文档 →" data-i18n-en="pLLM Project &amp; Docs →" href="/pllm/">pLLM 项目主页与文档 →</a>',
             '  <a class="zine-pill-link" data-i18n-zh="全部博客分类索引 →" data-i18n-en="Blog Categories →" href="/blog/">Blog Categories →</a>',
@@ -868,6 +943,8 @@ def sync_blogs(
                 "badge_en": badge_en,
                 "summary_zh": summary_zh_base,
                 "summary_en": summary_en_base,
+                "published": pub_date_str,
+                "updated": mod_date_str,
             }
         )
 
@@ -1110,6 +1187,8 @@ def write_sync_data_yaml(
         lines.append("    badge_en: {}".format(yaml_quote(str(b["badge_en"]))))
         lines.append("    summary_zh: {}".format(yaml_quote(str(b["summary_zh"]))))
         lines.append("    summary_en: {}".format(yaml_quote(str(b["summary_en"]))))
+        lines.append("    published: {}".format(yaml_quote(str(b.get("published", "")))))
+        lines.append("    updated: {}".format(yaml_quote(str(b.get("updated", "")))))
 
     out_file = site_dir / "_data" / "pllm_sync.yml"
     out_file.parent.mkdir(parents=True, exist_ok=True)
@@ -1138,12 +1217,15 @@ def main() -> int:
             temp_dir = tempfile.mkdtemp(prefix="pllm-sync-")
             pllm_dir = pathlib.Path(temp_dir) / "pLLM"
             subprocess.run(
-                ["git", "clone", "--depth", "50", "--branch", args.branch, args.repo_url, str(pllm_dir)],
+                ["git", "clone", "--single-branch", "--branch", args.branch, args.repo_url, str(pllm_dir)],
                 check=True,
             )
 
         if not (pllm_dir / "README.md").exists():
             raise SystemExit("Error: {} does not look like a pLLM repository".format(pllm_dir))
+
+        if run_git(pllm_dir, ["rev-parse", "--is-shallow-repository"]) == "true":
+            print("Warning: pLLM repository is shallow; commit dates may be truncated.", file=sys.stderr)
 
         short_sha = run_git(pllm_dir, ["rev-parse", "--short", "HEAD"])
         full_sha = run_git(pllm_dir, ["rev-parse", "HEAD"])

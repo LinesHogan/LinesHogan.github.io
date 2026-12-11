@@ -2,7 +2,8 @@
 layout: post
 title: "AI浪潮与逃难，还有实事求是"
 title_en: "The AI Wave, Seeking Refuge, and Seeking Truth from Facts"
-date: 2026-11-22 13:00:00 +0800
+date: 2026-11-22 13:44:49 +0800
+last_modified_at: 2026-11-22 14:57:03 +0800
 description: "在算法、Infra 与业务之间跨界“逃难”，往往只是把外行的转换成本误当成了 AI 跨不过去的护城河。（支持 EN / 中文 一键切换，含 TL;DR）"
 description_en: "Pivoting across algorithms, infrastructure, and business logic to outrun AI mistakes an outsider's switching costs for a durable moat. (Bilingual EN / 中文 with TL;DR)"
 tags: ai-essays reflections career
@@ -13,7 +14,7 @@ blog_badge_en: "Essay"
 related_posts: true
 ---
 
-<div class="zine-dispatch" data-title-zh="AI浪潮与逃难，还有实事求是" data-title-en="The AI Wave, Seeking Refuge, and Seeking Truth from Facts">
+<div class="zine-dispatch" data-title-zh="AI浪潮与逃难，还有实事求是" data-title-en="The AI Wave, Seeking Refuge, and Seeking Truth from Facts" data-published="{{ page.date | date: '%Y-%m-%d' }}" data-updated="{{ page.last_modified_at | default: page.date | date: '%Y-%m-%d' }}">
   <a class="zine-pill-link" data-i18n-zh="同步发布于知乎 ↗" data-i18n-en="Cross-posted on Zhihu ↗" href="https://zhuanlan.zhihu.com/p/2107815235616883810" target="_blank" rel="noopener">同步发布于知乎 ↗</a>
   <div class="zine-lang-switch" role="group" aria-label="Language">
     <button type="button" class="zine-lang-btn" data-lang-target="en" aria-pressed="false">EN</button>

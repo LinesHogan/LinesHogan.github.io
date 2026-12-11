@@ -2,7 +2,8 @@
 layout: post
 title: "在 `torch.compile` 与多卡 TP 中并发执行残差干预与快权重更新：找准动态意图与静态图的接缝"
 title_en: "Concurrent Residual Interventions and Fast-Weight Updates Under `torch.compile` and Tensor Parallelism: Finding the Seam Between Dynamic Intent and Static Graphs"
-date: 2026-12-02 16:25:00 +0800
+date: 2026-09-10 12:25:00 +0800
+last_modified_at: 2026-12-08 22:05:09 +0800
 description: "一条完整链路打通图内干预与在线快权重训练：借 fused_add_rms_norm 接缝与 data_ptr() 进图、10 行 make_fx 剪掉 61,440 个多余内核、grad → vmap(chunk_size=1) → compile 配 float32 增量破解 99.99% 精度吞没、以及双假图对比自动证明 TP > 1 零通信更新（系统与架构专栏 · 支持 EN / 中文 一键切换）"
 description_en: "Open-source Test-Time Training (In-Place TTT) and activation steering scripts routinely hardcode assert len(input_ids) == 1 (Systems & Architecture · Bilingual EN / 中文)"
 tags: pllm vllm inference-systems
@@ -19,7 +20,7 @@ pllm_badge_en: "Deep Dive · Compiled Fast Weights"
 related_posts: true
 ---
 
-<div class="zine-dispatch" data-title-zh="在 `torch.compile` 与多卡 TP 中并发执行残差干预与快权重更新：找准动态意图与静态图的接缝" data-title-en="Concurrent Residual Interventions and Fast-Weight Updates Under `torch.compile` and Tensor Parallelism: Finding the Seam Between Dynamic Intent and Static Graphs" data-desc-zh="一条完整链路打通图内干预与在线快权重训练：借 fused_add_rms_norm 接缝与 data_ptr() 进图、10 行 make_fx 剪掉 61,440 个多余内核、grad → vmap(chunk_size=1) → compile 配 float32 增量破解 99.99% 精度吞没、以及双假图对比自动证明 TP &gt; 1 零通信更新（系统与架构专栏 · 支持 EN / 中文 一键切换）" data-desc-en="Open-source Test-Time Training (In-Place TTT) and activation steering scripts routinely hardcode assert len(input_ids) == 1 (Systems &amp; Architecture · Bilingual EN / 中文)">
+<div class="zine-dispatch" data-title-zh="在 `torch.compile` 与多卡 TP 中并发执行残差干预与快权重更新：找准动态意图与静态图的接缝" data-title-en="Concurrent Residual Interventions and Fast-Weight Updates Under `torch.compile` and Tensor Parallelism: Finding the Seam Between Dynamic Intent and Static Graphs" data-desc-zh="一条完整链路打通图内干预与在线快权重训练：借 fused_add_rms_norm 接缝与 data_ptr() 进图、10 行 make_fx 剪掉 61,440 个多余内核、grad → vmap(chunk_size=1) → compile 配 float32 增量破解 99.99% 精度吞没、以及双假图对比自动证明 TP &gt; 1 零通信更新（系统与架构专栏 · 支持 EN / 中文 一键切换）" data-desc-en="Open-source Test-Time Training (In-Place TTT) and activation steering scripts routinely hardcode assert len(input_ids) == 1 (Systems &amp; Architecture · Bilingual EN / 中文)" data-published="2026-09-10" data-updated="2026-12-08">
   <a class="zine-pill-link" data-i18n-zh="pLLM 项目主页与文档 →" data-i18n-en="pLLM Project &amp; Docs →" href="/pllm/">pLLM 项目主页与文档 →</a>
   <a class="zine-pill-link" data-i18n-zh="全部博客分类索引 →" data-i18n-en="Blog Categories →" href="/blog/">Blog Categories →</a>
 </div>
